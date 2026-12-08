@@ -42,6 +42,7 @@ export async function abrirFormularioViaje(id = null) {
       form.elements.precio.value = viajeActual.precio.toFixed(2);
     }
     const tieneReservas = viajeActual && getReservations().some(reserva => reserva.viajeId === id && reserva.estado !== 'anulada');
+    $('#trip-optional').open = Boolean(viajeActual?.fechaRetorno || viajeActual?.itinerario);
     camposProtegidos.forEach(campo => { form.elements[campo].disabled = Boolean(tieneReservas); });
     $('#trip-protection-note').hidden = !tieneReservas;
     $('#trip-form-title').textContent = viajeActual ? `Editar viaje ${viajeActual.codigo}` : 'Programar un nuevo viaje';
@@ -92,6 +93,7 @@ export function prepararGestionViajes(callback) {
     if (datos.fechaRetorno && new Date(`${datos.fechaRetorno}:00-05:00`) <= llegada) errores.fechaRetorno = 'El retorno debe ser posterior a la llegada.';
     if (!['Semi cama', 'Cama ejecutivo'].includes(datos.servicio)) errores.servicio = 'Selecciona un servicio.';
     if (!/^\d{1,6}(\.\d{1,2})?$/.test(datos.precio) || Number(datos.precio) <= 0) errores.precio = 'Ingresa un precio positivo con hasta dos decimales.';
+    if (errores.fechaRetorno) $('#trip-optional').open = true;
     showErrors(form, errores);
     setMessage($('#trip-form-error'), '');
     if (Object.keys(errores).length) return;
@@ -106,6 +108,7 @@ export function prepararGestionViajes(callback) {
       alGuardar(viaje, nuevo);
     } catch (error) {
       setMessage($('#trip-form-error'), error.message);
+      if (error.campos?.fechaRetorno || error.campos?.itinerario) $('#trip-optional').open = true;
       showErrors(form, error.campos || {});
     } finally {
       guardando = false;

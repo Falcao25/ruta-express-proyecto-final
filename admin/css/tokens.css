@@ -1,0 +1,32 @@
+.admin-page,
+.login-page {
+  --admin-ink: #14233a;
+  --admin-rail: #132238;
+  --admin-rail-raised: #243650;
+  --admin-rail-line: #33455d;
+  --admin-rail-muted: #aebed1;
+  --admin-banner-end: #264568;
+  --admin-accent: #ffc48e;
+  --admin-accent-hover: #ffd5af;
+  --admin-paper: #f2f5f9;
+  --admin-line: #e0e7f0;
+  --admin-control: #a4b3c6;
+  --admin-panel-radius: 16px;
+  --admin-shadow: 0 8px 24px #1729490b;
+  --color-background: var(--admin-paper);
+  --color-border: var(--admin-line);
+  --color-text: var(--admin-ink);
+  --color-text-muted: #53647b;
+  --color-primary: #254d79;
+  --color-primary-hover: #193656;
+  --color-primary-soft: #ebf2fb;
+  --color-success: #176447;
+  --color-warning: #875018;
+  --color-danger: #aa343c;
+  --color-seat: #d8e1ee;
+  --color-overlay: #111c2c9e;
+  --radius-md: 9px;
+  --radius-lg: 12px;
+  --radius-xl: 18px;
+  --sidebar-width: 228px;
+}

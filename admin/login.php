@@ -23,6 +23,7 @@ try {
   <link rel="stylesheet" href="../shared/css/layout.css">
   <link rel="stylesheet" href="../shared/css/utilities.css">
   <link rel="stylesheet" href="../shared/css/components.css">
+  <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/login.css">
   <script type="module" src="js/login.js"></script>
 </head>
@@ -30,13 +31,14 @@ try {
   <main class="login-layout">
     <section class="login-story" aria-labelledby="story-title">
       <a href="../cliente/index.html" class="brand"><span class="brand__mark" aria-hidden="true">r↗</span><span>ruta<span class="brand__suffix">express</span>.</span></a>
-      <div class="login-story__copy"><span class="eyebrow">Gestión de operaciones</span><h1 id="story-title">Cada buen viaje<br>empieza contigo.</h1><p>Organiza las reservas y acompaña a tus pasajeros hacia su próximo destino.</p></div>
-      <span class="login-story__footer">Conectamos destinos. Acercamos personas.</span>
+      <div class="login-story__copy">
+        <h1 id="story-title">Panel de operaciones</h1>
+        <p>Gestiona tus reservas, salidas y cobros desde tu cuenta de trabajo.</p>
+      </div>
     </section>
     <section class="login-content" aria-labelledby="login-title">
       <div class="login-card">
-        <a class="login-back" href="../cliente/index.html">← Volver a la web del cliente</a>
-        <div class="stack gap-2"><span class="eyebrow login-kicker">Panel administrativo</span><h2 id="login-title">Bienvenido de nuevo</h2><p class="muted small">Ingresa con tu cuenta de administrador o asesor.</p></div>
+        <div class="stack gap-2"><h2 id="login-title">Iniciar sesión</h2><p class="muted small">Ingresa con tu cuenta de administrador o asesor.</p></div>
         <div id="login-message" role="alert" hidden></div>
         <form id="login-form" class="stack" method="post" novalidate>
           <div class="field"><label for="username">Usuario</label><input id="username" name="username" autocomplete="username" required maxlength="50" placeholder="Tu nombre de usuario" aria-describedby="username-error"><span id="username-error" class="field-error"></span></div>
@@ -44,6 +46,7 @@ try {
           <button id="login-submit" class="btn btn--primary full-width" type="submit" disabled>Ingresar al panel <span aria-hidden="true">→</span></button>
         </form>
         <p class="login-note">Acceso exclusivo para administración. Si no tienes tus datos de ingreso, consulta al responsable del sistema.</p>
+        <a class="login-back" href="../cliente/index.html">← Volver a la web del cliente</a>
       </div>
       <span class="login-copyright">Ruta Express · Sistema de Gestión de Viajes Terrestres</span>
     </section>

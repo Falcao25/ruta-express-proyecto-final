@@ -22,7 +22,8 @@ import {
 } from "../../shared/utils.js";
 import { getUsuario, consultarSesion, cerrarSesion, irAlLogin, renovarActividad } from '../../shared/auth.js';
 import { prepararGestionViajes, abrirFormularioViaje, puedeEditarViaje } from './viajes.js';
-import { abrirCambioViaje, abrirPago, esAdministrador, mostrarCatalogo, prepararOperaciones } from './operaciones.js';
+import { abrirCambioViaje, abrirPago, esAdministrador, mostrarCatalogo, prepararOperaciones, refrescarAsientosReserva } from './operaciones.js';
+import { actualizarTabla, coincideBusqueda, crearPaginador, etiquetaEstado, textoBusqueda } from './listados.js';
 
 const $ = (selector) => document.querySelector(selector);
 let detail = null;
@@ -32,6 +33,9 @@ const detailDialog = $("#detail-dialog");
 const actionDialog = $("#action-dialog");
 const menu = $('#admin-menu');
 const puedeCobrar = reserva => reserva.estado === 'confirmada' && !reserva.pagada && reserva.precio > 0;
+const paginasViajes = crearPaginador($('#trips-pages'), $('#trips-table'), 'viajes', renderTrips);
+const paginasReservas = crearPaginador($('#reservations-pages'), $('#reservations-table'), 'reservas', renderReservations);
+let vistaActual = '';
 
 function setMenu(open) {
   menu.setAttribute('aria-expanded', String(open));
@@ -63,20 +67,23 @@ async function route() {
   const selected = Object.hasOwn(views, hash) ? hash : 'dashboard';
   const [view, title, label] = views[selected];
   const params = new URLSearchParams(query);
-  if (view === 'reservas') {
+  if (view === 'reservas' && (query || vistaActual === view)) {
     $('#reservation-filters').reset();
+    paginasReservas.reiniciar();
     const estado = params.get('estado');
     const pago = params.get('pago');
     if (['pendiente', 'confirmada', 'anulada'].includes(estado)) $('#reservation-status').value = estado;
     if (['pendiente', 'registrado'].includes(pago)) $('#reservation-payment').value = pago;
-    renderReservations();
   }
-  if (view === 'viajes') {
+  if (view === 'viajes' && (query || vistaActual === view)) {
     $('#trip-filters').reset();
+    paginasViajes.reiniciar();
     const periodo = params.get('period');
     if (['all', 'cupos'].includes(periodo)) $('#trip-period').value = periodo;
-    renderTrips();
   }
+  vistaActual = view;
+  if (view === 'reservas') renderReservations();
+  if (view === 'viajes') renderTrips();
   for (const name of ['dashboard', 'viajes', 'reservas', 'catalogo', 'reportes'])
     $(`#${name}-view`).hidden = name !== view;
   document.querySelectorAll("[data-view]").forEach((link) => {
@@ -93,25 +100,32 @@ async function route() {
   await carga;
 }
 function table(headers, rows, caption) {
+  for (const row of rows) {
+    row.setAttribute('role', 'row');
+    Array.from(row.cells).forEach((cell, index) => {
+      cell.dataset.label = headers[index];
+      cell.setAttribute('role', 'cell');
+    });
+  }
   return el(
     "div",
     {
-      className: "table-wrap",
+      className: "table-wrap admin-table",
       role: "region",
       tabindex: "0",
-      "aria-label": `${caption}. Desplaza horizontalmente si es necesario.`,
+      "aria-label": caption,
     },
     [
-      el("table", {}, [
+      el("table", { role: 'table' }, [
         el("caption", { className: "sr-only", text: caption }),
-        el("thead", {}, [
+        el("thead", { role: 'rowgroup' }, [
           el(
             "tr",
-            {},
-            headers.map((header) => el("th", { scope: "col", text: header })),
+            { role: 'row' },
+            headers.map((header) => el("th", { role: 'columnheader', scope: "col", text: header })),
           ),
         ]),
-        el("tbody", {}, rows),
+        el("tbody", { role: 'rowgroup' }, rows),
       ]),
     ],
   );
@@ -129,13 +143,14 @@ function reservationActions(reservation, inDetail = false) {
         {
           type: "button",
           className: clasePrincipal,
+          'data-foco': `confirmar-${reservation.id}`,
           onclick: safely(() => askAction(reservation.id, "confirmada")),
         },
         "Confirmar",
       ),
     );
   if (esAdministrador() && puedeCobrar(reservation))
-    buttons.push(el('button', { type: 'button', className: clasePrincipal, onclick: () => abrirPago(reservation) }, 'Registrar pago'));
+    buttons.push(el('button', { type: 'button', className: clasePrincipal, 'data-foco': `cobrar-${reservation.id}`, onclick: () => abrirPago(reservation) }, 'Registrar pago'));
   if (inDetail && reservation.estado !== "anulada" && (!reservation.pagada || esAdministrador()))
     buttons.push(
       el(
@@ -150,20 +165,16 @@ function reservationActions(reservation, inDetail = false) {
     );
   if (!inDetail) buttons.push(el('button', {
     type: 'button', className: 'btn btn--text',
+    'data-foco': `reserva-${reservation.id}`,
     'aria-label': `Ver detalle de la reserva ${reservation.codigo}`,
     onclick: safely(() => openReservation(reservation.id)),
   }, 'Ver detalle'));
   return el("div", { className: "actions" }, buttons);
 }
-function renderReservationTable(reservations, queue = false) {
+function renderReservationTable(reservations) {
   if (!reservations.length)
-    return emptyState(
-      queue ? "Estás al día con las confirmaciones" : "No hay reservas para mostrar",
-      queue ? "Las nuevas solicitudes aparecerán aquí." : "Cambia los filtros o usa Nueva reserva para crear una solicitud.",
-    );
-  const headers = queue
-    ? ["Reserva", "Ruta y salida", "Solicitada", "Acciones"]
-    : [
+    return emptyState("No hay reservas para mostrar", "Cambia los filtros o usa Nueva reserva para crear una solicitud.");
+  const headers = [
         "Reserva",
         "Ruta y salida",
         "Asiento y precio",
@@ -177,7 +188,7 @@ function renderReservationTable(reservations, queue = false) {
       const trip = getTrip(reservation.viajeId);
       const passenger = el("div", { className: "table-passenger" }, [
         el("strong", { text: `${reservation.pasajero.nombres} ${reservation.pasajero.apellidos}` }),
-        el("span", { text: reservation.codigo || reservation.id }),
+        el("span", { className: 'data-code', text: reservation.codigo || reservation.id }),
       ]);
       const salida = el('div', { className: 'table-passenger' }, [
         `${trip.origen} → ${trip.destino}`, el('span', { text: `${formatDate(trip.fecha)} · ${trip.horaSalida}` }),
@@ -185,18 +196,31 @@ function renderReservationTable(reservations, queue = false) {
       return el("tr", {}, [
         cell(passenger),
         cell(salida),
-        ...(queue ? [cell(`${formatDate(reservation.fechaReserva.slice(0, 10))} · ${reservation.fechaReserva.slice(11, 16)}`)] : [
-          cell(el('div', { className: 'table-passenger' }, [
-            reservation.asiento ? `Asiento ${reservation.asiento}` : 'Sin asiento', el('span', { text: money(reservation.precio) }),
-          ])),
-          cell(badge(reservation.estado)),
-          cell(reservation.pagada ? 'Registrado' : puedeCobrar(reservation) ? 'Por cobrar' : 'Sin pago'),
-        ]),
+        cell(el('div', { className: 'table-passenger' }, [
+          reservation.asiento ? `Asiento ${reservation.asiento}` : 'Sin asiento', el('span', { text: money(reservation.precio) }),
+        ])),
+        cell(badge(reservation.estado)),
+        cell(reservation.pagada ? etiquetaEstado('Registrado', 'success')
+          : puedeCobrar(reservation) ? etiquetaEstado('Por cobrar', 'warning') : etiquetaEstado('Sin pago')),
         cell(reservationActions(reservation)),
       ]);
     }),
-    queue ? "Reservas pendientes por orden de solicitud" : "Reservas y acciones administrativas",
+    "Reservas y acciones administrativas",
   );
+}
+function renderReservationQueue(reservations) {
+  if (!reservations.length) return emptyState('Estás al día con las confirmaciones', 'Las nuevas solicitudes aparecerán aquí.');
+  return el('ul', { className: 'request-list' }, reservations.map(reserva => {
+    const viaje = getTrip(reserva.viajeId);
+    return el('li', { className: 'request-row' }, [
+      el('div', { className: 'table-passenger' }, [
+        el('strong', { text: `${reserva.pasajero.nombres} ${reserva.pasajero.apellidos}` }),
+        el('span', { text: `${viaje.origen} → ${viaje.destino} · ${formatDate(viaje.fecha)} · ${viaje.horaSalida}` }),
+        el('span', { className: 'data-code', text: reserva.codigo || reserva.id }),
+      ]),
+      reservationActions(reserva),
+    ]);
+  }));
 }
 function renderDashboard() {
   const stats = getStatistics();
@@ -206,16 +230,30 @@ function renderDashboard() {
     ...(esAdministrador() ? [['Por cobrar', reservations.filter(puedeCobrar).length, 'Reservas confirmadas pendientes de pago', '↗', '#reservas?pago=pendiente']] : []),
     ["Salidas con cupo", stats.viajes, "Próximos viajes disponibles", "▤", '#viajes?period=cupos'],
   ];
-  $("#stats-grid").replaceChildren(
-    ...definitions.map(statCard),
-  );
+  definitions.forEach((datos, index) => {
+    const tarjeta = statCard(datos);
+    const actual = $('#stats-grid').children[index];
+    if (!actual) $('#stats-grid').append(tarjeta);
+    else if (!actual.isEqualNode(tarjeta)) {
+      actual.querySelector('strong').textContent = datos[1];
+    }
+  });
   const salidas = getTripOverview().filter(isUpcoming)
     .sort((a, b) => `${a.fecha}${a.horaSalida}`.localeCompare(`${b.fecha}${b.horaSalida}`)).slice(0, 5);
-  $("#dashboard-trips").replaceChildren(salidas.length
-    ? table(['Ruta', 'Salida', 'Disponibles', 'Capacidad'], salidas.map(viaje => el('tr', {}, [
-      cell(`${viaje.origen} → ${viaje.destino}`),
-      cell(`${formatDate(viaje.fecha)} · ${viaje.horaSalida}`), cell(viaje.disponibles), cell(viaje.capacidad),
-    ])), 'Próximas cinco salidas')
+  actualizarTabla($("#dashboard-trips"), salidas.length
+    ? el('ul', { className: 'departure-list' }, salidas.map(viaje => el('li', {}, [
+      el('button', {
+        type: 'button', className: 'departure-row', 'data-foco': `salida-${viaje.id}`,
+        onclick: safely(() => openTrip(viaje.id)),
+      }, [
+        el('span', { className: 'departure-time', text: viaje.horaSalida }),
+        el('span', { className: 'table-passenger' }, [
+          el('strong', { text: `${viaje.origen} → ${viaje.destino}` }),
+          el('span', { text: formatDate(viaje.fecha) }),
+        ]),
+        etiquetaEstado(viaje.disponibles ? `${viaje.disponibles} libres` : 'Completo', viaje.disponibles ? 'success' : 'neutral'),
+      ]),
+    ])))
     : emptyState('Sin próximas salidas', 'Consulta los viajes registrados para ver su estado.'));
   const resumen = getDashboardSummary();
   if (resumen) {
@@ -237,9 +275,9 @@ function renderDashboard() {
   $("#sidebar-count").setAttribute('aria-label', `${stats.pendiente} pendientes`);
   $('#dashboard-reservation-summary').textContent =
     `${stats.total} en total · ${stats.confirmada} confirmadas · ${stats.anulada} anuladas`;
-  $("#recent-reservations").replaceChildren(
-    renderReservationTable(reservations.filter(reserva => reserva.estado === 'pendiente')
-      .sort((a, b) => a.fechaReserva.localeCompare(b.fechaReserva)).slice(0, 5), true),
+  actualizarTabla($("#recent-reservations"),
+    renderReservationQueue(reservations.filter(reserva => reserva.estado === 'pendiente')
+      .sort((a, b) => a.fechaReserva.localeCompare(b.fechaReserva)).slice(0, 5)),
   );
 }
 function statCard([label, value, note, icon, href]) {
@@ -253,7 +291,7 @@ function statCard([label, value, note, icon, href]) {
 }
 function renderTrips() {
   const values = Object.fromEntries(new FormData($("#trip-filters")));
-  const query = values.query.trim().toLocaleLowerCase("es-PE");
+  const query = textoBusqueda(values.query);
   const ahora = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 16);
   const salida = viaje => `${viaje.fecha}T${viaje.horaSalida}`;
   const trips = getTripOverview()
@@ -263,9 +301,7 @@ function renderTrips() {
         (values.period === "all" || salida(trip) >= ahora) &&
         (values.period !== "cupos" || (isUpcoming(trip) && trip.disponibles > 0)) &&
         (!values.estado || trip.estado === values.estado) &&
-        `${trip.codigo || trip.id} ${trip.origen} ${trip.destino}`
-          .toLocaleLowerCase("es-PE")
-          .includes(query),
+        coincideBusqueda(`${trip.codigo || trip.id} ${trip.origen} ${trip.destino}`, query),
     )
     .sort((a, b) => {
       const salidaA = salida(a);
@@ -275,10 +311,9 @@ function renderTrips() {
       if (aPasado !== bPasado) return Number(aPasado) - Number(bPasado);
       return aPasado ? salidaB.localeCompare(salidaA) : salidaA.localeCompare(salidaB);
     });
-  $("#trip-count").textContent =
-    `${trips.length} ${trips.length === 1 ? "viaje encontrado" : "viajes encontrados"}`;
+  const pagina = paginasViajes.mostrar(trips, $('#trip-count'));
   if (!trips.length) {
-    $("#trips-table").replaceChildren(
+    actualizarTabla($("#trips-table"),
       emptyState(
         "No encontramos viajes",
         "Prueba otra ruta o fecha, o limpia los filtros.",
@@ -286,10 +321,10 @@ function renderTrips() {
     );
     return;
   }
-  $("#trips-table").replaceChildren(
+  actualizarTabla($("#trips-table"),
     table(
       ["Ruta", "Salida", "Estado", "Ocupación", "Precio", "Acciones"],
-      trips.map((trip) => {
+      pagina.map((trip) => {
         const occupied = trip.reservados;
         return el("tr", {}, [
           cell(el('div', { className: 'table-passenger' }, [
@@ -297,7 +332,8 @@ function renderTrips() {
             el('span', { text: trip.codigo || trip.id }),
           ])),
           cell(`${formatDate(trip.fecha)} · ${trip.horaSalida}`),
-          cell(trip.estado === 'En ejecucion' ? 'En ejecución' : trip.estado),
+          cell(etiquetaEstado(trip.estado === 'En ejecucion' ? 'En ejecución' : trip.estado,
+            { Programado: 'info', 'En ejecucion': 'warning', Finalizado: 'success', Cancelado: 'danger' }[trip.estado])),
           cell(el('div', { className: 'table-passenger' }, [
             el('div', { className: 'occupation' }, [
               el("progress", {
@@ -312,6 +348,7 @@ function renderTrips() {
           cell(money(trip.precio)),
           cell(el('button', {
             type: 'button', className: 'btn btn--secondary',
+            'data-foco': `viaje-${trip.id}`,
             'aria-label': `Ver detalle del viaje ${trip.codigo || trip.id}`,
             onclick: safely(() => openTrip(trip.id)),
           }, 'Ver detalle')),
@@ -323,7 +360,7 @@ function renderTrips() {
 }
 function renderReservations() {
   const values = Object.fromEntries(new FormData($("#reservation-filters")));
-  const query = values.query.trim().toLocaleLowerCase("es-PE");
+  const query = textoBusqueda(values.query);
   const reservations = getReservations()
     .filter((reservation) => {
       const trip = getTrip(reservation.viajeId);
@@ -331,17 +368,13 @@ function renderReservations() {
         (!values.estado || reservation.estado === values.estado) &&
         (values.pago !== 'pendiente' || puedeCobrar(reservation)) &&
         (values.pago !== 'registrado' || reservation.pagada) &&
-        `${reservation.codigo} ${reservation.pasajero.nombres} ${reservation.pasajero.apellidos} ${reservation.pasajero.numeroDocumento} ${trip.origen} ${trip.destino}`
-          .toLocaleLowerCase("es-PE")
-          .includes(query)
+        coincideBusqueda(`${reservation.codigo} ${reservation.pasajero.nombres} ${reservation.pasajero.apellidos} ${reservation.pasajero.numeroDocumento} ${trip.origen} ${trip.destino}`, query)
       );
     })
     .sort((a, b) => values.estado === 'pendiente'
       ? a.fechaReserva.localeCompare(b.fechaReserva) : b.fechaReserva.localeCompare(a.fechaReserva));
-  $("#reservation-count").textContent =
-    `${reservations.length} ${reservations.length === 1 ? "reserva encontrada" : "reservas encontradas"}`;
-  $("#reservations-table").replaceChildren(
-    renderReservationTable(reservations),
+  actualizarTabla($("#reservations-table"),
+    renderReservationTable(paginasReservas.mostrar(reservations, $('#reservation-count'))),
   );
 }
 function renderTripDetail(id) {
@@ -475,13 +508,22 @@ function renderReservationDetail(id) {
 }
 function openTrip(id) {
   detail = { type: "trip", id };
-  renderTripDetail(id);
+  refreshDetail();
   detailDialog.showModal();
 }
 function openReservation(id) {
   detail = { type: "reservation", id };
-  renderReservationDetail(id);
+  refreshDetail();
   detailDialog.showModal();
+}
+function refreshDetail() {
+  const viaje = detail.type === 'trip';
+  const registro = viaje ? getTrip(detail.id) : getReservations().find(item => item.id === detail.id);
+  const firma = JSON.stringify([registro, viaje ? null : getTrip(registro?.viajeId)]);
+  if (firma === detail.firma) return;
+  detail.firma = firma;
+  if (viaje) renderTripDetail(detail.id);
+  else renderReservationDetail(detail.id);
 }
 function askAction(id, status) {
   const reservation = getReservations().find((r) => r.id === id);
@@ -516,7 +558,11 @@ function askAction(id, status) {
 async function applyAction() {
   if (applying || !pendingAction) return;
   applying = true;
-  $("#apply-action").disabled = true;
+  const boton = $("#apply-action");
+  const texto = boton.textContent;
+  boton.disabled = true;
+  boton.textContent = 'Guardando…';
+  $("#dismiss-action").disabled = true;
   try {
     const { id, status } = pendingAction;
     const reservation = await updateReservationStatus(id, status);
@@ -531,24 +577,29 @@ async function applyAction() {
     setMessage($("#action-error"), error.message);
   } finally {
     applying = false;
-    $("#apply-action").disabled = false;
+    boton.disabled = false;
+    boton.textContent = texto;
+    $("#dismiss-action").disabled = false;
   }
 }
 function refresh() {
+  refrescarAsientosReserva();
   renderDashboard();
   renderTrips();
   renderReservations();
-  if (detail && detailDialog.open) {
-    if (detail.type === "trip") renderTripDetail(detail.id);
-    else renderReservationDetail(detail.id);
-  }
+  if (detail && detailDialog.open) refreshDetail();
 }
 try {
   await initializeStorage('admin');
   prepararOperaciones(table);
   document.querySelectorAll('[data-solo-admin]').forEach(elemento => { elemento.hidden = !esAdministrador(); });
   if (esAdministrador()) prepararGestionViajes((viaje, nuevo) => {
-    if (nuevo) $('#trip-filters').reset();
+    if (nuevo) {
+      $('#trip-filters').reset();
+      $('#trip-query').value = viaje.codigo;
+      $('#trip-period').value = 'all';
+      paginasViajes.reiniciar();
+    }
     refresh();
     setMessage($('#admin-notice'), `Viaje ${viaje.codigo} ${nuevo ? 'creado' : 'actualizado'} correctamente.`, 'success');
   });
@@ -609,14 +660,15 @@ try {
   $('#trip-date').addEventListener('input', event => {
     if (event.target.value) $('#trip-period').value = 'all';
   });
-  for (const [id, render] of [
-    ["trip-filters", renderTrips],
-    ["reservation-filters", renderReservations],
+  for (const [id, render, paginas] of [
+    ["trip-filters", renderTrips, paginasViajes],
+    ["reservation-filters", renderReservations, paginasReservas],
   ]) {
     const form = $(`#${id}`);
+    const renderDesdeInicio = safely(() => { paginas.reiniciar(); render(); });
     form.addEventListener("submit", (event) => event.preventDefault());
-    form.addEventListener("input", safely(render));
-    form.addEventListener("reset", () => requestAnimationFrame(safely(render)));
+    form.addEventListener("input", renderDesdeInicio);
+    form.addEventListener("reset", () => requestAnimationFrame(renderDesdeInicio));
   }
   $("#close-detail").addEventListener("click", () => detailDialog.close());
   detailDialog.addEventListener("close", () => {
