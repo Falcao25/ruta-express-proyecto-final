@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS Clientes (
     telefono VARCHAR(20),
     apellidos VARCHAR(100) NOT NULL DEFAULT '',
     tipoDocumento ENUM('DNI', 'CE') NOT NULL DEFAULT 'DNI',
-    correo VARCHAR(120) NOT NULL DEFAULT ''
+    correo VARCHAR(120) NOT NULL DEFAULT '',
+    activo TINYINT(1) NOT NULL DEFAULT 1
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS Vehiculos (
@@ -29,7 +30,8 @@ CREATE TABLE IF NOT EXISTS Vehiculos (
 CREATE TABLE IF NOT EXISTS Rutas (
     rutaID INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
     origen VARCHAR(100) NOT NULL,
-    destino VARCHAR(100) NOT NULL
+    destino VARCHAR(100) NOT NULL,
+    activa TINYINT(1) NOT NULL DEFAULT 1
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS Viajes (
@@ -41,6 +43,9 @@ CREATE TABLE IF NOT EXISTS Viajes (
     estado ENUM('Programado', 'En ejecucion', 'Finalizado', 'Cancelado') NOT NULL,
     codigo VARCHAR(24) UNIQUE,
     fechaLlegada DATETIME,
+    fechaRetorno DATETIME,
+    itinerario VARCHAR(1000),
+    capacidadProgramada INT,
     servicio VARCHAR(40) NOT NULL DEFAULT 'Semi cama',
     precio DECIMAL(8,2) NOT NULL DEFAULT 0,
     asientosIniciales TEXT,
@@ -56,6 +61,7 @@ CREATE TABLE IF NOT EXISTS Reservas (
     fecha DATETIME DEFAULT CURRENT_TIMESTAMP,
     cantidadAsientos INT NOT NULL,
     estado ENUM('Pendiente', 'Confirmada', 'Anulada') NOT NULL,
+    fechaConfirmacion DATETIME,
     codigo VARCHAR(24) UNIQUE,
     asiento INT,
     precio DECIMAL(8,2) NOT NULL DEFAULT 0,

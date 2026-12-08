@@ -16,7 +16,7 @@ try {
     // El hash alternativo permite verificar también cuando el usuario no existe.
     $hash = $usuario ? $usuario['password'] : '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi.';
     $valida = password_verify($password, $hash);
-    if (!$usuario || !$valida || $usuario['rol'] !== 'Administrador') {
+    if (!$usuario || !$valida || !in_array($usuario['rol'], ['Administrador', 'Asesor'], true)) {
         $_SESSION['intentos'] = ($_SESSION['intentos'] ?? 0) + 1;
         if ($_SESSION['intentos'] >= 5) {
             $_SESSION['bloqueadoHasta'] = time() + 60;

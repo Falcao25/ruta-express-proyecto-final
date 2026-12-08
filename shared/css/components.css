@@ -76,7 +76,8 @@ h3 {
   filter: brightness(0.9);
 }
 input,
-select {
+select,
+textarea {
   width: 100%;
   height: var(--control-height);
   border: var(--border);
@@ -90,7 +91,8 @@ input::placeholder {
   color: var(--color-text-muted);
 }
 input:disabled,
-select:disabled {
+select:disabled,
+textarea:disabled {
   color: var(--color-text-muted);
   background: var(--color-background);
 }

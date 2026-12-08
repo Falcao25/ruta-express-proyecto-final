@@ -213,6 +213,9 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-4);
 }
+.stats-grid--operations {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
 .stat-card {
   display: flex;
   flex-direction: column;
@@ -253,24 +256,6 @@
 .stat-card--primary .stat-card__note,
 .stat-card--primary .stat-card__icon {
   color: var(--color-white-muted);
-}
-.dashboard-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-6);
-  padding: var(--space-6) var(--space-8);
-  background: var(--color-hero);
-  border-radius: var(--radius-lg);
-  color: var(--color-primary);
-}
-.dashboard-banner .eyebrow {
-  font-size: var(--font-2xs);
-}
-.dashboard-banner p {
-  font-size: var(--font-xs);
-  color: var(--color-text-muted);
 }
 .admin-footnote {
   display: flex;
@@ -411,9 +396,6 @@ progress::-webkit-progress-value {
   }
   .admin-header__right .environment-badge {
     display: none;
-  }
-  .dashboard-banner {
-    padding: var(--space-6);
   }
   .filter-bar {
     padding: var(--space-4);

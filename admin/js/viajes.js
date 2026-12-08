@@ -7,7 +7,7 @@ let vehiculos = [];
 let guardando = false;
 let abriendo = false;
 let alGuardar = () => {};
-const camposProtegidos = ['rutaID', 'vehiculoID', 'fechaSalida', 'fechaLlegada', 'servicio'];
+const camposProtegidos = ['rutaID', 'vehiculoID', 'fechaSalida', 'fechaLlegada', 'fechaRetorno', 'itinerario', 'servicio'];
 
 export const puedeEditarViaje = viaje => viaje?.estado === 'Programado' &&
   new Date(`${viaje.fecha}T${viaje.horaSalida}:00-05:00`).getTime() > Date.now();
@@ -36,6 +36,8 @@ export async function abrirFormularioViaje(id = null) {
       form.elements.vehiculoID.value = viajeActual.vehiculoID;
       form.elements.fechaSalida.value = `${viajeActual.fecha}T${viajeActual.horaSalida}`;
       form.elements.fechaLlegada.value = `${viajeActual.fechaLlegada}T${viajeActual.horaLlegada}`;
+      form.elements.fechaRetorno.value = viajeActual.fechaRetorno || '';
+      form.elements.itinerario.value = viajeActual.itinerario || '';
       form.elements.servicio.value = viajeActual.servicio;
       form.elements.precio.value = viajeActual.precio.toFixed(2);
     }
@@ -56,7 +58,8 @@ export async function abrirFormularioViaje(id = null) {
 
 function actualizarCapacidad() {
   const bus = vehiculos.find(bus => String(bus.vehiculoID) === $('#trip-vehicle').value);
-  $('#trip-capacity').textContent = bus ? `Capacidad: ${bus.capacidad} asientos. La capacidad corresponde al vehículo.` : 'La capacidad se toma del vehículo seleccionado.';
+  const capacidad = bus && String(bus.vehiculoID) === viajeActual?.vehiculoID ? viajeActual.capacidad : bus?.capacidad;
+  $('#trip-capacity').textContent = capacidad ? `Capacidad programada: ${capacidad} asientos.` : 'La capacidad se toma del vehículo seleccionado.';
 }
 
 export function prepararGestionViajes(callback) {
@@ -86,6 +89,7 @@ export function prepararGestionViajes(callback) {
     const llegada = new Date(`${datos.fechaLlegada}:00-05:00`);
     if (!datos.fechaSalida || !Number.isFinite(salida.getTime()) || salida.getTime() <= Date.now()) errores.fechaSalida = 'Selecciona una salida futura.';
     if (!datos.fechaLlegada || !Number.isFinite(llegada.getTime()) || llegada <= salida) errores.fechaLlegada = 'La llegada debe ser posterior a la salida.';
+    if (datos.fechaRetorno && new Date(`${datos.fechaRetorno}:00-05:00`) <= llegada) errores.fechaRetorno = 'El retorno debe ser posterior a la llegada.';
     if (!['Semi cama', 'Cama ejecutivo'].includes(datos.servicio)) errores.servicio = 'Selecciona un servicio.';
     if (!/^\d{1,6}(\.\d{1,2})?$/.test(datos.precio) || Number(datos.precio) <= 0) errores.precio = 'Ingresa un precio positivo con hasta dos decimales.';
     showErrors(form, errores);

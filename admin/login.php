@@ -36,9 +36,9 @@ try {
     <section class="login-content" aria-labelledby="login-title">
       <div class="login-card">
         <a class="login-back" href="../cliente/index.html">← Volver a la web del cliente</a>
-        <div class="stack gap-2"><span class="eyebrow login-kicker">Panel administrativo</span><h2 id="login-title">Bienvenido de nuevo</h2><p class="muted small">Ingresa con tu cuenta de administrador para continuar.</p></div>
+        <div class="stack gap-2"><span class="eyebrow login-kicker">Panel administrativo</span><h2 id="login-title">Bienvenido de nuevo</h2><p class="muted small">Ingresa con tu cuenta de administrador o asesor.</p></div>
         <div id="login-message" role="alert" hidden></div>
-        <form id="login-form" class="stack" novalidate>
+        <form id="login-form" class="stack" method="post" novalidate>
           <div class="field"><label for="username">Usuario</label><input id="username" name="username" autocomplete="username" required maxlength="50" placeholder="Tu nombre de usuario" aria-describedby="username-error"><span id="username-error" class="field-error"></span></div>
           <div class="field"><label for="password">Contraseña</label><div class="password-field"><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200" placeholder="Tu contraseña" aria-describedby="password-error"><button id="toggle-password" class="btn btn--secondary" type="button" aria-controls="password" aria-pressed="false" aria-label="Mostrar contraseña">Mostrar</button></div><span id="password-error" class="field-error"></span></div>
           <button id="login-submit" class="btn btn--primary full-width" type="submit" disabled>Ingresar al panel <span aria-hidden="true">→</span></button>

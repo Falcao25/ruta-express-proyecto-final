@@ -1,5 +1,4 @@
-import { cities } from '../../shared/data.js';
-import { initializeStorage, refreshData, getTrips, getTrip, getReservations, getAvailability, getOccupiedSeats, createReservation, findReservation, subscribe } from '../../shared/storage.js';
+import { initializeStorage, refreshData, getRoutes, getTrips, getTrip, getReservations, getAvailability, getOccupiedSeats, createReservation, findReservation, subscribe } from '../../shared/storage.js';
 import { el, money, formatDate, today, localDate, isUpcoming, badge, emptyState, definitionList, setMessage, showErrors, clearErrors, validateSearch, validatePassenger } from '../../shared/utils.js';
 
 const $ = selector => document.querySelector(selector);
@@ -38,6 +37,24 @@ function route() {
 function navigate(hash) {
   if (location.hash === `#${hash}`) route(); else location.hash = hash;
 }
+let opcionesCiudades = '';
+function renderCities() {
+  const routes = getRoutes();
+  const opciones = JSON.stringify(routes);
+  if (opciones === opcionesCiudades) return;
+  opcionesCiudades = opciones;
+  const cities = [...new Set(routes.flatMap(route => [route.origen, route.destino]))].sort((a, b) => a.localeCompare(b, 'es-PE'));
+  for (const [selector, label] of [['#origin', 'origen'], ['#destination', 'destino']]) {
+    const select = $(selector);
+    const anterior = select.value;
+    select.replaceChildren(el('option', { value: '', text: `Selecciona ${label}` }),
+      ...cities.map(city => el('option', { value: city, text: city })));
+    if (cities.includes(anterior)) select.value = anterior;
+  }
+  document.querySelectorAll('[data-destination]').forEach(button => {
+    button.disabled = !routes.some(route => route.origen === button.dataset.origin && route.destino === button.dataset.destination);
+  });
+}
 function renderResults(focus = false) {
   if (!lastSearch) return;
   const trips = getTrips().filter(t => t.origen === lastSearch.origen && t.destino === lastSearch.destino && t.fecha === lastSearch.fecha && isUpcoming(t)).sort((a, b) => a.horaSalida.localeCompare(b.horaSalida));
@@ -45,7 +62,7 @@ function renderResults(focus = false) {
   $('#results-title').textContent = `${lastSearch.origen} → ${lastSearch.destino}`;
   $('#results-count').textContent = `${formatDate(lastSearch.fecha)} · ${trips.length} ${trips.length === 1 ? 'salida disponible' : 'salidas disponibles'}`;
   $('#trip-results').replaceChildren(...trips.map(tripCard));
-  if (!trips.length) $('#trip-results').append(emptyState('No encontramos salidas para esta búsqueda', 'Prueba otra fecha o una de las rutas disponibles. Hay salidas diarias durante los próximos 21 días.'));
+  if (!trips.length) $('#trip-results').append(emptyState('No encontramos salidas para esta búsqueda', 'Prueba otra fecha o una de las rutas disponibles.'));
   if (focus) { $('#results-title').focus(); $('#results-section').scrollIntoView({ block: 'start' }); }
 }
 function tripCard(trip) {
@@ -55,9 +72,11 @@ function tripCard(trip) {
     el('div', { className: 'trip-card__company' }, [el('strong', { text: trip.empresa }), el('span', { className: 'badge', text: trip.servicio })]),
     el('div', { className: 'trip-card__route' }, [el('div', { className: 'trip-card__times' }, [
       el('div', { className: 'trip-card__time' }, [el('strong', { text: trip.horaSalida }), el('span', { className: 'small', text: trip.origen })]),
-      el('div', { className: 'trip-card__duration' }, [el('span', { text: trip.duracion }), el('span', { className: 'trip-card__line', 'aria-hidden': 'true' }), el('span', { text: 'Directo' })]),
-      el('div', { className: 'trip-card__time' }, [el('strong', { text: `${trip.horaLlegada}${nextDay ? ' +1' : ''}` }), el('span', { className: 'small', text: trip.destino })]),
-    ]), el('p', { className: 'muted small', text: `${formatDate(trip.fecha)} · ${available} asientos disponibles${nextDay ? ' · Llegada al día siguiente' : ''}` })]),
+      el('div', { className: 'trip-card__duration' }, [el('span', { text: trip.duracion }), el('span', { className: 'trip-card__line', 'aria-hidden': 'true' })]),
+      el('div', { className: 'trip-card__time' }, [el('strong', { text: trip.horaLlegada }), el('span', { className: 'small', text: trip.destino })]),
+    ]), el('p', { className: 'muted small', text: `${formatDate(trip.fecha)} · ${available} asientos disponibles${nextDay ? ` · Llegada el ${formatDate(trip.fechaLlegada)}` : ''}` }),
+    trip.itinerario ? el('p', { className: 'muted small', text: trip.itinerario }) : null,
+    trip.fechaRetorno ? el('p', { className: 'muted small', text: `Retorno estimado ${formatDate(trip.fechaRetorno.slice(0, 10))} · ${trip.fechaRetorno.slice(11)}` }) : null]),
     el('div', { className: 'trip-card__price' }, [el('strong', { text: money(trip.precio) }), el('button', { type: 'button', className: 'btn btn--primary', disabled: available === 0, 'aria-label': `Seleccionar salida de ${trip.horaSalida}, ${money(trip.precio)}`, onclick: safely(() => selectTrip(trip)) }, available ? 'Elegir viaje →' : 'Agotado')]),
   ]);
 }
@@ -105,7 +124,7 @@ function renderSummary() {
   if (!activeTrip) return;
   const passenger = passengerValues();
   $('#booking-summary').replaceChildren(
-    el('div', { className: 'summary-route' }, [el('strong', { text: activeTrip.origen }), el('span', { className: 'muted small', text: '↓ Directo' }), el('strong', { text: activeTrip.destino })]),
+    el('div', { className: 'summary-route' }, [el('strong', { text: activeTrip.origen }), el('span', { className: 'muted small', text: '↓' }), el('strong', { text: activeTrip.destino })]),
     definitionList([['Salida', formatDate(activeTrip.fecha)], ['Hora', activeTrip.horaSalida], ['Servicio', activeTrip.servicio], ['Asiento', selectedSeat ? String(selectedSeat).padStart(2, '0') : 'Por seleccionar'], ['Pasajero', `${passenger.nombres} ${passenger.apellidos}`.trim() || 'Por completar']]),
     el('div', { className: 'summary-total' }, [el('span', { text: 'Total por persona' }), el('strong', { text: money(activeTrip.precio) })]),
   );
@@ -165,7 +184,8 @@ function makeTicket(reservation) {
       el('div', { className: 'flex justify-between items-center gap-4' }, [el('span', { className: 'ticket__code', text: reservation.codigo }), badge(reservation.estado)]),
       el('div', { className: 'ticket__route' }, [trip.origen, el('span', { className: 'muted', 'aria-hidden': 'true', text: '→' }), trip.destino]),
       definitionList([['Pasajero', `${reservation.pasajero.nombres} ${reservation.pasajero.apellidos}`], [reservation.pasajero.tipoDocumento, reservation.pasajero.numeroDocumento], ['Salida', `${formatDate(trip.fecha)} · ${trip.horaSalida}`], ['Llegada estimada', `${formatDate(trip.fechaLlegada)} · ${trip.horaLlegada}`], ['Servicio', trip.servicio], ['Asiento', String(reservation.asiento).padStart(2, '0')], ['Precio', money(reservation.precio)]]),
-      el('p', { className: 'ticket__footer', text: 'Conserva tu código y documento para consultar el estado. Esta es una reserva simulada, no un comprobante de pago. Empresa ficticia · Proyecto universitario.' }),
+      el('p', { className: 'small', text: reservation.pagada ? 'Pago registrado por la agencia.' : 'Sin pago registrado.' }),
+      el('p', { className: 'ticket__footer', text: 'Conserva tu código y documento para consultar el estado. Boleto de reserva de demostración. Empresa ficticia · Proyecto universitario.' }),
     ]),
   ]);
 }
@@ -175,7 +195,7 @@ function renderTicket() {
   if (!currentReservation) { $('#ticket-container').replaceChildren(emptyState('Reserva no disponible', 'La información del servidor cambió. Realiza una nueva consulta.')); return; }
   $('#ticket-container').replaceChildren(makeTicket(currentReservation));
   $('#confirmation-title').textContent = currentReservation.estado === 'anulada' ? 'Tu reserva está anulada' : '¡Tu reserva está lista!';
-  $('.confirmation-heading > p').textContent = currentReservation.estado === 'pendiente' ? 'Está pendiente de confirmación por la empresa. No has realizado ningún pago.' : currentReservation.estado === 'confirmada' ? 'La empresa confirmó tu reserva. Esta demostración no registra pagos.' : 'El asiento ha sido liberado. Puedes realizar una nueva reserva.';
+  $('.confirmation-heading > p').textContent = currentReservation.estado === 'pendiente' ? 'Está pendiente de confirmación por la empresa.' : currentReservation.estado === 'confirmada' ? 'La empresa confirmó tu reserva.' : 'Tu reserva fue anulada. Si tiene un pago registrado, consulta con la agencia.';
 }
 async function renderLookup() {
   if (!lookupCredentials) return;
@@ -189,15 +209,14 @@ async function renderLookup() {
 try {
   await initializeStorage();
   $('#current-year').textContent = String(new Date().getFullYear());
-  for (const city of cities) {
-    $('#origin').append(el('option', { value: city, text: city }));
-    $('#destination').append(el('option', { value: city, text: city }));
-  }
+  renderCities();
   const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
   $('#departure-date').min = today();
   $('#departure-date').value = localDate(tomorrow);
-  $('#origin').value = 'Piura';
-  $('#destination').value = 'Chiclayo';
+  if (getRoutes().some(route => route.origen === 'Piura' && route.destino === 'Chiclayo')) {
+    $('#origin').value = 'Piura';
+    $('#destination').value = 'Chiclayo';
+  }
   searchForm.addEventListener('submit', safely(async event => {
     event.preventDefault();
     $('#departure-date').min = today();
@@ -236,6 +255,7 @@ try {
   lookupForm.addEventListener('input', () => { lookupCredentials = null; $('#lookup-result').replaceChildren(); });
   window.addEventListener('hashchange', safely(route));
   subscribe(safely(async () => {
+    renderCities();
     renderResults();
     if (activeTrip && !submitting) { renderSeats(); renderSummary(); }
     renderTicket(); await renderLookup();

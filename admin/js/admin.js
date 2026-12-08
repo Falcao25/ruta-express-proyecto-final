@@ -6,6 +6,7 @@ import {
   getOccupiedSeats,
   getAvailability,
   getStatistics,
+  getDashboardSummary,
   updateReservationStatus,
   subscribe,
 } from "../../shared/storage.js";
@@ -21,6 +22,7 @@ import {
 } from "../../shared/utils.js";
 import { getUsuario, consultarSesion, cerrarSesion, irAlLogin, renovarActividad } from '../../shared/auth.js';
 import { prepararGestionViajes, abrirFormularioViaje, puedeEditarViaje } from './viajes.js';
+import { abrirCambioViaje, abrirPago, esAdministrador, mostrarCatalogo, prepararOperaciones } from './operaciones.js';
 
 const $ = (selector) => document.querySelector(selector);
 let detail = null;
@@ -38,28 +40,33 @@ function safely(action) {
     }
   };
 }
-function route() {
-  const selected = ["dashboard", "viajes", "reservas"].includes(
-    location.hash.slice(1),
-  )
-    ? location.hash.slice(1)
-    : "dashboard";
-  for (const name of ["dashboard", "viajes", "reservas"])
-    $(`#${name}-view`).hidden = name !== selected;
+async function route() {
+  const views = {
+    dashboard: ['dashboard', 'dashboard', 'Dashboard'],
+    viajes: ['viajes', 'trips', 'Viajes'],
+    reservas: ['reservas', 'reservations', 'Reservas'],
+    clientes: ['catalogo', 'catalogo', 'Clientes'],
+    ...(esAdministrador() ? {
+      rutas: ['catalogo', 'catalogo', 'Rutas'],
+      vehiculos: ['catalogo', 'catalogo', 'Vehículos'],
+      reportes: ['reportes', 'reportes', 'Reportes'],
+    } : {}),
+  };
+  const hash = location.hash.slice(1);
+  const selected = Object.hasOwn(views, hash) ? hash : 'dashboard';
+  const [view, title, label] = views[selected];
+  for (const name of ['dashboard', 'viajes', 'reservas', 'catalogo', 'reportes'])
+    $(`#${name}-view`).hidden = name !== view;
   document.querySelectorAll("[data-view]").forEach((link) => {
     if (link.dataset.view === selected)
       link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   });
-  $("#breadcrumb-current").textContent = {
-    dashboard: "Dashboard",
-    viajes: "Viajes",
-    reservas: "Reservas",
-  }[selected];
-  $(
-    `#${selected === "dashboard" ? "dashboard" : selected === "viajes" ? "trips" : "reservations"}-title`,
-  ).focus();
+  $("#breadcrumb-current").textContent = label;
+  const carga = view === 'catalogo' ? mostrarCatalogo(selected) : null;
+  $(`#${title}-title`).focus();
   window.scrollTo({ top: 0, behavior: "instant" });
+  await carga;
 }
 function table(headers, rows, caption) {
   return el(
@@ -115,7 +122,7 @@ function reservationActions(reservation, includeDetail = true) {
         "Confirmar",
       ),
     );
-  if (reservation.estado !== "anulada")
+  if (reservation.estado !== "anulada" && (!reservation.pagada || esAdministrador()))
     buttons.push(
       el(
         "button",
@@ -127,6 +134,8 @@ function reservationActions(reservation, includeDetail = true) {
         "Anular",
       ),
     );
+  if (esAdministrador() && reservation.estado === 'confirmada' && !reservation.pagada && reservation.precio > 0)
+    buttons.push(el('button', { type: 'button', className: 'btn btn--secondary', onclick: () => abrirPago(reservation) }, 'Registrar pago'));
   return el("div", { className: "actions" }, buttons);
 }
 function renderReservationTable(reservations, recent = false) {
@@ -149,6 +158,7 @@ function renderReservationTable(reservations, recent = false) {
         "Asiento",
         "Precio",
         "Estado",
+        "Pago",
         "Acciones",
       ];
   return table(
@@ -184,6 +194,7 @@ function renderReservationTable(reservations, recent = false) {
             ]
           : []),
         cell(badge(reservation.estado)),
+        ...(!recent ? [cell(reservation.pagada ? 'Registrado' : 'Sin pago')] : []),
         cell(reservationActions(reservation)),
       ]);
     }),
@@ -200,25 +211,31 @@ function renderDashboard() {
     ["Viajes disponibles", stats.viajes, "Futuros y con asientos", "↗"],
   ];
   $("#stats-grid").replaceChildren(
-    ...definitions.map(([label, value, note, icon, primary]) =>
-      el(
-        "article",
-        { className: `stat-card${primary ? " stat-card--primary" : ""}` },
-        [
-          el("div", { className: "stat-card__label" }, [
-            label,
-            el("span", {
-              className: "stat-card__icon",
-              "aria-hidden": "true",
-              text: icon,
-            }),
-          ]),
-          el("strong", { text: value, "data-stat": label }),
-          el("span", { className: "stat-card__note", text: note }),
-        ],
-      ),
-    ),
+    ...definitions.map(statCard),
   );
+  const salidas = getTripOverview().filter(isUpcoming)
+    .sort((a, b) => `${a.fecha}${a.horaSalida}`.localeCompare(`${b.fecha}${b.horaSalida}`)).slice(0, 5);
+  $("#dashboard-trips").replaceChildren(salidas.length
+    ? table(['Ruta', 'Salida', 'Disponibles', 'Capacidad'], salidas.map(viaje => el('tr', {}, [
+      cell(`${viaje.origen} → ${viaje.destino}`),
+      cell(`${formatDate(viaje.fecha)} · ${viaje.horaSalida}`), cell(viaje.disponibles), cell(viaje.capacidad),
+    ])), 'Próximas cinco salidas')
+    : emptyState('Sin próximas salidas', 'Consulta los viajes registrados para ver su estado.'));
+  const resumen = getDashboardSummary();
+  if (resumen) {
+    const { mes, flota, cobros, atencion } = resumen;
+    const periodo = new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric' }).format(new Date(`${mes}-01T12:00:00`));
+    $("#dashboard-operation-period").textContent = `Cobros y atención de ${periodo} · estado actual de la flota`;
+    const segundos = atencion.promedioSegundos;
+    const tiempo = segundos === null ? 'Sin datos' : segundos < 60
+      ? `${segundos} s`
+      : `${new Intl.NumberFormat('es-PE', { maximumFractionDigits: 1 }).format(segundos / 60)} min`;
+    $("#dashboard-operation").replaceChildren(...[
+      ['Vehículos operativos', flota.Operativo || 0, `${flota.Mantenimiento || 0} en mantenimiento · ${flota.Baja || 0} de baja`, '▣'],
+      ['Cobros registrados', money(cobros.total), `${cobros.cantidad} pagos · ${money(cobros.enAnuladas)} en reservas anuladas`, '↗'],
+      ['Tiempo medio de confirmación', tiempo, `${atencion.cantidad} ${atencion.cantidad === 1 ? 'confirmación con hora registrada' : 'confirmaciones con hora registrada'}`, '◷'],
+    ].map(statCard));
+  }
   const reservations = getReservations().sort((a, b) =>
     b.fechaReserva.localeCompare(a.fechaReserva),
   );
@@ -226,6 +243,15 @@ function renderDashboard() {
   $("#recent-reservations").replaceChildren(
     renderReservationTable(reservations.slice(0, 5), true),
   );
+}
+function statCard([label, value, note, icon, primary]) {
+  return el("article", { className: `stat-card${primary ? " stat-card--primary" : ""}` }, [
+    el("div", { className: "stat-card__label" }, [
+      label, el("span", { className: "stat-card__icon", "aria-hidden": "true", text: icon }),
+    ]),
+    el("strong", { text: value, "data-stat": label }),
+    el("span", { className: "stat-card__note", text: note }),
+  ]);
 }
 function renderTrips() {
   const values = Object.fromEntries(new FormData($("#trip-filters")));
@@ -235,6 +261,7 @@ function renderTrips() {
       (trip) =>
         (!values.fecha || trip.fecha === values.fecha) &&
         (values.period === "all" || isUpcoming(trip)) &&
+        (!values.estado || trip.estado === values.estado) &&
         `${trip.codigo || trip.id} ${trip.origen} ${trip.destino}`
           .toLocaleLowerCase("es-PE")
           .includes(query),
@@ -262,6 +289,7 @@ function renderTrips() {
         "Fecha",
         "Hora",
         "Precio",
+        "Estado",
         "Capacidad",
         "Reservados",
         "Disponibles",
@@ -276,6 +304,7 @@ function renderTrips() {
           cell(formatDate(trip.fecha)),
           cell(trip.horaSalida),
           cell(money(trip.precio)),
+          cell(trip.estado === 'En ejecucion' ? 'En ejecución' : trip.estado),
           cell(trip.capacidad),
           cell(
             el("div", { className: "occupation" }, [
@@ -298,9 +327,10 @@ function renderTrips() {
                 onclick: safely(() => openTrip(trip.id)),
               },
               "Ver ocupación ↗",
-            ), el('button', { type: 'button', className: 'btn btn--secondary',
+            ), esAdministrador() ? el('button', { type: 'button', className: 'btn btn--secondary',
               disabled: !puedeEditarViaje(trip), title: puedeEditarViaje(trip) ? 'Editar datos del viaje' : 'Solo se editan viajes programados que no han salido',
-              'aria-label': `Editar viaje ${trip.codigo || trip.id}`, onclick: safely(() => abrirFormularioViaje(trip.id)) }, 'Editar')]),
+              'aria-label': `Editar viaje ${trip.codigo || trip.id}`, onclick: safely(() => abrirFormularioViaje(trip.id)) }, 'Editar') : null,
+            accionEstadoViaje(trip)]),
           ),
         ]);
       }),
@@ -362,10 +392,13 @@ function renderTripDetail(id) {
   );
   $("#detail-content").replaceChildren(
     definitionList([
-      ["Código", trip.id],
+      ["Código", trip.codigo || trip.id],
       ["Ruta", `${trip.origen} → ${trip.destino}`],
       ["Salida", `${formatDate(trip.fecha)} · ${trip.horaSalida}`],
       ["Llegada", `${formatDate(trip.fechaLlegada)} · ${trip.horaLlegada}`],
+      ...(trip.fechaRetorno ? [['Retorno', `${formatDate(trip.fechaRetorno.slice(0, 10))} · ${trip.fechaRetorno.slice(11)}`]] : []),
+      ...(trip.itinerario ? [['Itinerario', trip.itinerario]] : []),
+      ['Estado', trip.estado === 'En ejecucion' ? 'En ejecución' : trip.estado],
       ["Servicio", trip.servicio],
       ["Precio", money(trip.precio)],
       [
@@ -398,7 +431,12 @@ function renderTripDetail(id) {
       ]),
     ]),
   );
-  $("#detail-actions").replaceChildren();
+  const accion = accionEstadoViaje(trip);
+  $("#detail-actions").replaceChildren(...(accion ? [accion] : []));
+}
+function accionEstadoViaje(trip) {
+  if (!esAdministrador() || !['Programado', 'En ejecucion'].includes(trip.estado)) return null;
+  return el('button', { type: 'button', className: 'btn btn--secondary', onclick: () => abrirCambioViaje(trip) }, 'Cambiar estado');
 }
 function renderReservationDetail(id) {
   const reservation = getReservations().find((r) => r.id === id);
@@ -430,6 +468,9 @@ function renderReservationDetail(id) {
       ["Salida", `${formatDate(trip.fecha)} · ${trip.horaSalida}`],
       ["Asiento", reservation.asiento],
       ["Precio", money(reservation.precio)],
+      ["Pago", reservation.pago
+        ? `${money(reservation.pago.monto)} · ${reservation.pago.metodo} · ${formatDate(reservation.pago.fecha.slice(0, 10))} ${reservation.pago.fecha.slice(11, 16)}`
+        : reservation.pagada ? 'Registrado' : 'Sin pago'],
       [
         "Registrada",
         new Intl.DateTimeFormat("es-PE", {
@@ -460,7 +501,7 @@ function askAction(id, status) {
     ? "¿Anular esta reserva?"
     : "¿Confirmar esta reserva?";
   $("#action-description").textContent = cancel
-    ? "El asiento se liberará para nuevas reservas. Una reserva anulada no puede volver a confirmarse."
+    ? `La reserva se anulará y el asiento quedará libre. ${reservation.pagada ? 'El pago seguirá visible para gestionar una devolución.' : ''}`
     : "La reserva pasará a confirmada y conservará su asiento. Esta acción no registra un pago.";
   $("#action-summary").replaceChildren(
     definitionList([
@@ -513,7 +554,9 @@ function refresh() {
 }
 try {
   await initializeStorage('admin');
-  prepararGestionViajes((viaje, nuevo) => {
+  prepararOperaciones(table);
+  document.querySelectorAll('[data-solo-admin]').forEach(elemento => { elemento.hidden = !esAdministrador(); });
+  if (esAdministrador()) prepararGestionViajes((viaje, nuevo) => {
     if (nuevo) $('#trip-filters').reset();
     refresh();
     setMessage($('#admin-notice'), `Viaje ${viaje.codigo} ${nuevo ? 'creado' : 'actualizado'} correctamente.`, 'success');
@@ -552,10 +595,10 @@ try {
     year: "numeric",
   }).format(new Date());
   refresh();
-  route();
+  safely(route)();
   window.addEventListener("hashchange", safely(route));
   subscribe(safely(refresh), error => setMessage($('#admin-notice'), error.message));
-  $(".dashboard-banner a").addEventListener(
+  $("#dashboard-pending").addEventListener(
     "click",
     safely(() => {
       $("#reservation-query").value = "";

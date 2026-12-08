@@ -1,9 +1,11 @@
 import { isUpcoming, validatePassenger } from './utils.js';
-import { consultarSesion, pedirAdmin, irAlLogin } from './auth.js';
+import { consultarSesion, getUsuario, pedirAdmin, irAlLogin } from './auth.js';
 
 // Estos arreglos son solo una copia para dibujar la interfaz. Los datos se guardan en MySQL.
 let viajes = [];
+let rutas = [];
 let reservas = [];
+let resumen = null;
 let modoAdmin = false;
 let actualizando = false;
 let guardando = false;
@@ -45,8 +47,11 @@ export async function initializeStorage(modo = 'cliente') {
     irAlLogin();
     throw new Error('Inicia sesión para acceder a administración.');
   }
-  viajes = (await pedir('viajes.php')).viajes;
-  if (modoAdmin) reservas = (await pedir('reservas.php')).reservas;
+  ({ viajes, rutas } = await pedir('viajes.php'));
+  if (modoAdmin) {
+    reservas = (await pedir('reservas.php')).reservas;
+    if (getUsuario()?.rol === 'Administrador') resumen = (await pedirAdmin('resumen.php')).resumen;
+  }
 }
 
 export async function refreshData() {
@@ -54,11 +59,13 @@ export async function refreshData() {
   actualizando = true;
   try {
     const revisionAnterior = revision;
-    const anteriores = JSON.stringify([viajes, reservas]);
-    const nuevosViajes = (await pedir('viajes.php')).viajes;
+    const anteriores = JSON.stringify([viajes, reservas, rutas, resumen]);
+    const { viajes: nuevosViajes, rutas: nuevasRutas } = await pedir('viajes.php');
     let nuevasReservas = [];
+    let nuevoResumen = null;
     if (modoAdmin) {
       nuevasReservas = (await pedir('reservas.php')).reservas;
+      if (getUsuario()?.rol === 'Administrador') nuevoResumen = (await pedirAdmin('resumen.php')).resumen;
     } else {
       // El cliente solo recibe las reservas consultadas con código Y documento.
       for (const datos of consultas.values()) {
@@ -69,13 +76,17 @@ export async function refreshData() {
     // Una consulta que empezó antes de guardar no debe reemplazar los datos recién guardados.
     if (guardando || revisionAnterior !== revision) return;
     viajes = nuevosViajes;
+    rutas = nuevasRutas;
     reservas = nuevasReservas;
-    if (anteriores !== JSON.stringify([viajes, reservas])) avisar();
+    resumen = nuevoResumen;
+    if (anteriores !== JSON.stringify([viajes, reservas, rutas, resumen])) avisar();
   } finally { actualizando = false; }
 }
 
 export const getTrips = () => [...viajes];
+export const getRoutes = () => [...rutas];
 export const getReservations = () => [...reservas];
+export const getDashboardSummary = () => resumen;
 export const getTrip = id => viajes.find(viaje => viaje.id === id);
 export const getOccupiedSeats = id => new Set(getTrip(id)?.asientosOcupados || []);
 export function getAvailability(id) {
@@ -89,16 +100,52 @@ export function getTripOverview() {
 export async function createReservation({ viajeId, asiento, pasajero, version }) {
   const errores = validatePassenger(pasajero);
   if (Object.keys(errores).length) throw new Error('Revisa los datos del pasajero antes de reservar.');
+  return guardarReserva({ viajeId, asiento, pasajero, version });
+}
+
+export const createStaffReservation = ({ viajeId, asiento, clienteID, version }) =>
+  guardarReserva({ viajeId, asiento, clienteID, version }, true);
+
+async function guardarReserva(datos, personal = false) {
   guardando = true;
   revision++;
   try {
-    const { reserva } = await pedir('guardar-reserva.php', { viajeId, asiento, pasajero, version });
+    const { reserva } = await (personal ? pedirAdmin : pedir)('guardar-reserva.php', datos);
     recordar(reserva);
-    consultas.set(reserva.codigo, { codigo: reserva.codigo, documento: reserva.pasajero.numeroDocumento });
-    const viaje = getTrip(viajeId);
+    if (!personal) consultas.set(reserva.codigo, { codigo: reserva.codigo, documento: reserva.pasajero.numeroDocumento });
+    const viaje = getTrip(datos.viajeId);
     if (viaje) viaje.asientosOcupados = [...new Set([...viaje.asientosOcupados, reserva.asiento])];
     avisar();
     return reserva;
+  } finally { guardando = false; }
+}
+
+export async function savePayment(datos) {
+  guardando = true;
+  revision++;
+  try {
+    const { reserva } = await pedirAdmin('pagos.php', datos);
+    recordar(reserva);
+    avisar();
+    return reserva;
+  } finally { guardando = false; }
+}
+
+export async function updateTripStatus(id, estado) {
+  guardando = true;
+  revision++;
+  try {
+    const resultado = await pedirAdmin('estado-viaje.php', { id, estado });
+    const viaje = getTrip(id);
+    if (viaje) viaje.estado = estado;
+    if (estado === 'Cancelado') {
+      if (viaje) viaje.asientosOcupados = [];
+      for (const reserva of reservas) {
+        if (reserva.viajeId === id) reserva.estado = 'anulada';
+      }
+    }
+    avisar();
+    return resultado;
   } finally { guardando = false; }
 }
 

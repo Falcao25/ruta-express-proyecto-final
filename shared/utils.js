@@ -16,6 +16,7 @@ export const titleCase = (value) =>
   value.charAt(0).toUpperCase() + value.slice(1);
 export const isUpcoming = (trip) =>
   (!trip.estado || trip.estado === 'Programado') &&
+  trip.rutaActiva !== false &&
   (!trip.estadoVehiculo || trip.estadoVehiculo === 'Operativo') &&
   new Date(`${trip.fecha}T${trip.horaSalida}:00-05:00`).getTime() > Date.now();
 

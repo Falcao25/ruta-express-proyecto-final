@@ -52,6 +52,10 @@ protegerPaginaAdmin();
                 >0</span
               ></a
             >
+            <a href="#clientes" data-view="clientes"><span aria-hidden="true">♙</span>Clientes</a>
+            <a href="#rutas" data-view="rutas" data-solo-admin hidden><span aria-hidden="true">⇄</span>Rutas</a>
+            <a href="#vehiculos" data-view="vehiculos" data-solo-admin hidden><span aria-hidden="true">▣</span>Vehículos</a>
+            <a href="#reportes" data-view="reportes" data-solo-admin hidden><span aria-hidden="true">▥</span>Reportes</a>
           </nav>
         </div>
         <div class="sidebar-bottom">
@@ -105,19 +109,23 @@ protegerPaginaAdmin();
               >
             </div>
             <div id="stats-grid" class="stats-grid" aria-live="polite"></div>
-            <div class="dashboard-banner">
-              <div class="stack gap-2">
-                <span class="eyebrow">Todo listo para el próximo destino</span>
-                <h2>Un buen viaje empieza con una reserva.</h2>
-                <p>
-                  Revisa las solicitudes pendientes y ayuda a tus pasajeros a
-                  seguir su camino.
-                </p>
+            <section class="stack" aria-labelledby="dashboard-trips-title">
+              <div class="section-heading">
+                <h2 id="dashboard-trips-title">Próximas salidas</h2>
+                <a href="#viajes" class="btn btn--text">Ver todos los viajes ↗</a>
               </div>
-              <a href="#reservas" class="btn btn--accent"
-                >Revisar pendientes →</a
-              >
-            </div>
+              <div id="dashboard-trips"></div>
+            </section>
+            <section class="stack" aria-labelledby="dashboard-operation-title" data-solo-admin hidden>
+              <div class="section-heading">
+                <div>
+                  <h2 id="dashboard-operation-title">Flota, cobros y atención</h2>
+                  <p id="dashboard-operation-period" class="small muted"></p>
+                </div>
+                <a href="#reportes" class="btn btn--text">Consultar reportes ↗</a>
+              </div>
+              <div id="dashboard-operation" class="stats-grid stats-grid--operations"></div>
+            </section>
             <section class="stack" aria-labelledby="recent-title">
               <div class="section-heading">
                 <div>
@@ -126,17 +134,14 @@ protegerPaginaAdmin();
                     Las 5 solicitudes más recientes de tus pasajeros.
                   </p>
                 </div>
-                <a href="#reservas" class="btn btn--text"
-                  >Ver todas las reservas ↗</a
-                >
+                <a id="dashboard-pending" href="#reservas" class="btn btn--text">Revisar pendientes ↗</a>
               </div>
               <div id="recent-reservations"></div>
             </section>
             <div class="admin-footnote">
               <span aria-hidden="true">ⓘ</span>
               <p>
-                Demostración local con PHP y MySQL. La información se actualiza
-                cada 5 segundos. No se procesan pagos.
+                El panel actualiza la información cada 5 segundos mientras está abierto.
               </p>
             </div>
           </section>
@@ -154,7 +159,7 @@ protegerPaginaAdmin();
                   Programa salidas, actualiza sus datos y consulta la ocupación de cada bus.
                 </p>
               </div>
-              <button id="new-trip" type="button" class="btn btn--primary">+ Nuevo viaje</button>
+              <button id="new-trip" type="button" class="btn btn--primary" data-solo-admin hidden>+ Nuevo viaje</button>
             </div>
             <form
               id="trip-filters"
@@ -179,10 +184,14 @@ protegerPaginaAdmin();
               <div class="field">
                 <label for="trip-period">Mostrar</label
                 ><select id="trip-period" name="period">
-                  <option value="future">Próximas salidas</option>
                   <option value="all">Todos los viajes</option>
+                  <option value="future">Próximas salidas disponibles</option>
                 </select>
               </div>
+              <div class="field"><label for="trip-status">Estado</label><select id="trip-status" name="estado">
+                <option value="">Todos los estados</option><option value="Programado">Programado</option>
+                <option value="En ejecucion">En ejecución</option><option value="Finalizado">Finalizado</option><option value="Cancelado">Cancelado</option>
+              </select></div>
               <button class="btn btn--secondary" type="reset">
                 Limpiar filtros
               </button>
@@ -206,9 +215,7 @@ protegerPaginaAdmin();
                   Consulta, confirma o cancela las reservas de tus pasajeros.
                 </p>
               </div>
-              <a href="../cliente/index.html" class="btn btn--secondary"
-                >Abrir web del cliente ↗</a
-              >
+              <button id="new-reservation" type="button" class="btn btn--primary">+ Nueva reserva</button>
             </div>
             <form
               id="reservation-filters"
@@ -242,13 +249,40 @@ protegerPaginaAdmin();
             <p id="reservation-count" class="small muted" role="status"></p>
             <div id="reservations-table"></div>
           </section>
+          <section id="catalogo-view" class="stack" aria-labelledby="catalogo-title" hidden>
+            <div class="section-heading">
+              <h1 id="catalogo-title" tabindex="-1">Catálogo</h1>
+              <button id="catalogo-new" class="btn btn--primary" type="button">Nuevo registro</button>
+            </div>
+            <div class="field">
+              <label for="catalogo-search">Buscar</label>
+              <input id="catalogo-search" type="search" maxlength="100" />
+            </div>
+            <p id="catalogo-count" class="small muted" role="status"></p>
+            <div id="catalogo-table"></div>
+          </section>
+          <section id="reportes-view" class="stack" aria-labelledby="reportes-title" hidden>
+            <div class="section-heading"><h1 id="reportes-title" tabindex="-1">Reportes</h1></div>
+            <form id="reportes-form" class="filter-bar">
+              <div class="field"><label for="reportes-tipo">Reporte</label><select id="reportes-tipo" name="tipo">
+                <option value="viajes">Viajes y ocupación</option><option value="reservas">Reservas</option>
+                <option value="pasajeros">Pasajeros</option><option value="pagos">Pagos</option>
+              </select></div>
+              <div class="field"><label for="reportes-desde">Desde</label><input id="reportes-desde" type="date" name="desde" required /></div>
+              <div class="field"><label for="reportes-hasta">Hasta</label><input id="reportes-hasta" type="date" name="hasta" required /></div>
+              <button class="btn btn--primary" type="submit">Generar reporte</button>
+            </form>
+            <p id="reportes-periodo" class="small muted"></p>
+            <p id="reportes-resumen" role="status"></p>
+            <div id="reportes-table"></div>
+          </section>
         </main>
       </div>
     </div>
     <dialog id="trip-form-dialog" class="dialog trip-form-dialog" aria-labelledby="trip-form-title">
       <div class="dialog__body">
         <div class="dialog__header"><h2 id="trip-form-title">Programar un nuevo viaje</h2><button id="trip-close" class="btn btn--text" type="button" aria-label="Cerrar formulario de viaje">✕</button></div>
-        <p class="muted small">Completa la salida con una ruta y un vehículo registrados. Los horarios corresponden a Perú. Todos los campos son obligatorios.</p>
+        <p class="muted small">Los horarios corresponden a Perú. El retorno se registra cuando el viaje es de ida y vuelta.</p>
         <p id="trip-protection-note" class="alert" hidden>Este viaje tiene reservas activas. Solo se puede cambiar el precio para nuevas reservas; las reservas existentes conservan su tarifa.</p>
         <div id="trip-form-error" role="alert" hidden></div>
         <form id="trip-form" class="stack" novalidate>
@@ -260,6 +294,8 @@ protegerPaginaAdmin();
               <div class="field"><label for="trip-departure">Fecha y hora de salida</label><input id="trip-departure" name="fechaSalida" type="datetime-local" step="60" required aria-describedby="trip-departure-error"><span id="trip-departure-error" class="field-error"></span></div>
               <div class="field"><label for="trip-arrival">Llegada estimada</label><input id="trip-arrival" name="fechaLlegada" type="datetime-local" step="60" required aria-describedby="trip-arrival-error"><span id="trip-arrival-error" class="field-error"></span></div>
             </div>
+            <div class="field"><label for="trip-return">Retorno estimado (opcional)</label><input id="trip-return" name="fechaRetorno" type="datetime-local" step="60" aria-describedby="trip-return-error"><span id="trip-return-error" class="field-error"></span></div>
+            <div class="field"><label for="trip-itinerary">Itinerario (opcional)</label><textarea id="trip-itinerary" name="itinerario" rows="3" maxlength="1000" aria-describedby="trip-itinerary-error"></textarea><span id="trip-itinerary-error" class="field-error"></span></div>
             <div class="form-row">
               <div class="field"><label for="trip-service">Tipo de servicio</label><select id="trip-service" name="servicio" required aria-describedby="trip-service-error"><option value="Semi cama">Semi cama</option><option value="Cama ejecutivo">Cama ejecutivo</option></select><span id="trip-service-error" class="field-error"></span></div>
               <div class="field"><label for="trip-price">Precio por asiento (S/)</label><input id="trip-price" name="precio" type="number" min="0.01" max="999999.99" step="0.01" inputmode="decimal" placeholder="Ej. 65.00" required aria-describedby="trip-price-error"><span id="trip-price-error" class="field-error"></span></div>
@@ -267,6 +303,19 @@ protegerPaginaAdmin();
           </fieldset>
           <p class="muted small">El viaje se registra como Programado. El mismo bus no puede tener dos viajes con horarios superpuestos.</p>
           <div class="actions"><button id="trip-save" class="btn btn--primary" type="submit">Crear viaje</button><button id="trip-cancel" class="btn btn--secondary" type="button">Cancelar</button></div>
+        </form>
+      </div>
+    </dialog>
+    <dialog id="operacion-dialog" class="dialog" aria-labelledby="operacion-title">
+      <div class="dialog__body">
+        <h2 id="operacion-title">Operación</h2>
+        <form id="operacion-form" class="stack">
+          <fieldset id="operacion-fields" class="trip-form-fields"><legend class="sr-only">Datos de la operación</legend><div id="operacion-content" class="stack"></div></fieldset>
+          <div id="operacion-error" role="alert" hidden></div>
+          <div class="actions">
+            <button id="operacion-submit" type="submit" class="btn btn--primary">Guardar</button>
+            <button id="operacion-close" type="button" class="btn btn--secondary">Volver</button>
+          </div>
         </form>
       </div>
     </dialog>

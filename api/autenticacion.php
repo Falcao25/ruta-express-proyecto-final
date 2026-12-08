@@ -23,7 +23,7 @@ function usuarioSesion($conexion) {
     }
     $usuario = consultar($conexion, 'SELECT usuarioID, username, rol FROM Usuarios WHERE usuarioID = ?',
         [$_SESSION['usuarioID']])->fetch();
-    if (!$usuario || $usuario['rol'] !== 'Administrador') {
+    if (!$usuario || !in_array($usuario['rol'], ['Administrador', 'Asesor'], true)) {
         unset($_SESSION['usuarioID']);
         return null;
     }
@@ -40,10 +40,16 @@ function comprobarCsrf() {
     }
 }
 
-function exigirAdministrador($conexion, $comprobarToken = false) {
+function exigirPersonal($conexion, $comprobarToken = false) {
     $usuario = usuarioSesion($conexion);
     if (!$usuario) responder(['error' => 'Inicia sesión para acceder a administración.'], 401);
     if ($comprobarToken) comprobarCsrf();
+    return $usuario;
+}
+
+function exigirAdministrador($conexion, $comprobarToken = false) {
+    $usuario = exigirPersonal($conexion, $comprobarToken);
+    if ($usuario['rol'] !== 'Administrador') responder(['error' => 'Esta operación requiere el rol Administrador.'], 403);
     return $usuario;
 }
 

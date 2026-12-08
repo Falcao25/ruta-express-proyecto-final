@@ -27,18 +27,22 @@ try {
     }
     // Si se importó el SQL original, agregar solo los campos que le faltan.
     $campos = [
+        'Rutas' => ['activa' => 'TINYINT(1) NOT NULL DEFAULT 1'],
         'Clientes' => [
             'apellidos' => "VARCHAR(100) NOT NULL DEFAULT ''",
             'tipoDocumento' => "ENUM('DNI', 'CE') NOT NULL DEFAULT 'DNI'",
-            'correo' => "VARCHAR(120) NOT NULL DEFAULT ''"
+            'correo' => "VARCHAR(120) NOT NULL DEFAULT ''",
+            'activo' => 'TINYINT(1) NOT NULL DEFAULT 1'
         ],
         'Viajes' => [
             'codigo' => 'VARCHAR(24) UNIQUE', 'fechaLlegada' => 'DATETIME',
+            'fechaRetorno' => 'DATETIME', 'itinerario' => 'VARCHAR(1000)', 'capacidadProgramada' => 'INT',
             'servicio' => "VARCHAR(40) NOT NULL DEFAULT 'Semi cama'",
             'precio' => 'DECIMAL(8,2) NOT NULL DEFAULT 0', 'asientosIniciales' => 'TEXT'
         ],
         'Reservas' => [
-            'codigo' => 'VARCHAR(24) UNIQUE', 'asiento' => 'INT', 'precio' => 'DECIMAL(8,2) NOT NULL DEFAULT 0'
+            'codigo' => 'VARCHAR(24) UNIQUE', 'asiento' => 'INT',
+            'precio' => 'DECIMAL(8,2) NOT NULL DEFAULT 0', 'fechaConfirmacion' => 'DATETIME'
         ]
     ];
     foreach ($campos as $tabla => $columnas) {
@@ -49,6 +53,8 @@ try {
             }
         }
     }
+    $conexion->exec('UPDATE Viajes v INNER JOIN Vehiculos b ON b.vehiculoID = v.vehiculoID
+        SET v.capacidadProgramada = b.capacidad WHERE v.capacidadProgramada IS NULL');
     $conexion->beginTransaction();
     cargarDatosDemo($conexion);
     $archivoAcceso = prepararAdminInicial($conexion);
