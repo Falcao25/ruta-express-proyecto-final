@@ -27,56 +27,47 @@ protegerPaginaAdmin();
     >
     <div class="admin-layout">
       <aside class="admin-sidebar" aria-label="Panel de administración">
-        <a href="#dashboard" class="brand"
-          ><span class="brand__mark" aria-hidden="true">r↗</span
-          ><span>ruta<span class="brand__suffix">express</span>.</span></a
-        >
-        <div class="sidebar-workspace">
-          <span class="workspace-avatar" aria-hidden="true">RE</span>
-          <div class="flex-col">
-            <strong>Gestión de operaciones</strong
-            ><span>Entorno de demostración</span>
-          </div>
+        <div class="sidebar-top">
+          <a href="#dashboard" class="brand">
+            <span class="brand__mark" aria-hidden="true">r↗</span>
+            <span>ruta<span class="brand__suffix">express</span>.</span>
+          </a>
+          <button id="admin-menu" class="btn btn--secondary" type="button" aria-expanded="false" aria-controls="admin-sidebar-content">Menú</button>
         </div>
-        <div class="sidebar-navigation">
-          <span class="eyebrow sidebar-label">Principal</span>
-          <nav class="admin-nav" aria-label="Navegación administrativa">
-            <a href="#dashboard" data-view="dashboard" aria-current="page"
-              ><span aria-hidden="true">▦</span>Dashboard</a
-            ><a href="#viajes" data-view="viajes"
-              ><span aria-hidden="true">▤</span>Viajes</a
-            ><a href="#reservas" data-view="reservas"
-              ><span aria-hidden="true">▧</span>Reservas<span
-                class="nav-count"
-                id="sidebar-count"
-                >0</span
-              ></a
-            >
+        <div id="admin-sidebar-content" class="sidebar-content">
+          <nav class="admin-nav" aria-label="Trabajo diario">
+            <h2 class="sidebar-label">Trabajo diario</h2>
+            <a href="#dashboard" data-view="dashboard" aria-current="page"><span aria-hidden="true">▦</span>Inicio</a>
+            <a href="#reservas" data-view="reservas"><span aria-hidden="true">▧</span>Reservas<span class="nav-count" id="sidebar-count" hidden></span></a>
+            <a href="#viajes" data-view="viajes"><span aria-hidden="true">▤</span>Viajes</a>
             <a href="#clientes" data-view="clientes"><span aria-hidden="true">♙</span>Clientes</a>
-            <a href="#rutas" data-view="rutas" data-solo-admin hidden><span aria-hidden="true">⇄</span>Rutas</a>
-            <a href="#vehiculos" data-view="vehiculos" data-solo-admin hidden><span aria-hidden="true">▣</span>Vehículos</a>
-            <a href="#reportes" data-view="reportes" data-solo-admin hidden><span aria-hidden="true">▥</span>Reportes</a>
           </nav>
-        </div>
-        <div class="sidebar-bottom">
-          <a class="sidebar-public" href="../cliente/index.html"
-            >Ir a la web del cliente <span aria-hidden="true">↗</span></a
-          >
-          <div class="sidebar-profile">
-            <span class="profile-avatar" aria-hidden="true">AD</span>
-            <div class="flex-col">
-              <strong id="session-username">Administrador</strong
-              ><span id="session-role">Sesión administrativa</span>
+          <nav class="admin-nav" aria-label="Planificación" data-solo-admin hidden>
+            <h2 class="sidebar-label">Planificación</h2>
+            <a href="#rutas" data-view="rutas"><span aria-hidden="true">⇄</span>Rutas</a>
+            <a href="#vehiculos" data-view="vehiculos"><span aria-hidden="true">▣</span>Vehículos</a>
+          </nav>
+          <nav class="admin-nav" aria-label="Seguimiento" data-solo-admin hidden>
+            <h2 class="sidebar-label">Seguimiento</h2>
+            <a href="#reportes" data-view="reportes"><span aria-hidden="true">▥</span>Reportes</a>
+          </nav>
+          <div class="sidebar-bottom">
+            <div class="sidebar-profile">
+              <span class="profile-avatar" aria-hidden="true">AD</span>
+              <div class="flex-col">
+                <strong id="session-username">Administrador</strong>
+                <span id="session-role">Sesión administrativa</span>
+              </div>
             </div>
+            <a class="sidebar-public" href="../cliente/index.html">Web del cliente <span aria-hidden="true">↗</span></a>
+            <button id="logout-button" class="btn btn--secondary full-width" type="button">Cerrar sesión</button>
           </div>
-          <button id="logout-button" class="btn btn--secondary full-width" type="button">Cerrar sesión</button>
         </div>
       </aside>
       <div class="admin-workspace">
         <header class="admin-header">
           <div class="admin-breadcrumb">
-            Operaciones <span aria-hidden="true">/</span>
-            <strong id="breadcrumb-current">Dashboard</strong>
+            <span id="breadcrumb-group">Trabajo diario</span> <span aria-hidden="true">/</span><strong id="breadcrumb-current">Inicio</strong>
           </div>
           <div class="admin-header__right">
             <span id="header-date" class="small muted"></span
@@ -87,32 +78,31 @@ protegerPaginaAdmin();
             >
           </div>
         </header>
-        <main id="admin-main" class="admin-main">
+        <main id="admin-main" class="admin-main" tabindex="-1">
           <div id="admin-notice" role="alert" hidden></div>
-          <section
-            id="dashboard-view"
-            class="stack"
-            aria-labelledby="dashboard-title"
-          >
+          <section id="dashboard-view" class="stack" aria-labelledby="dashboard-title">
             <div class="section-heading">
               <div>
-                <span class="eyebrow muted">Cada viaje cuenta</span>
-                <h1 id="dashboard-title" tabindex="-1">
-                  Una vista de tu operación
-                </h1>
-                <p class="muted small">
-                  Tus reservas y próximas salidas, en un solo lugar.
-                </p>
+                <h1 id="dashboard-title" tabindex="-1">Inicio</h1>
+                <p class="muted small">Revisa qué requiere atención y cuáles son las próximas salidas.</p>
               </div>
-              <a href="#reservas" class="btn btn--primary"
-                >Gestionar reservas <span aria-hidden="true">→</span></a
-              >
+              <button id="dashboard-new-reservation" class="btn btn--primary" type="button">Nueva reserva</button>
             </div>
-            <div id="stats-grid" class="stats-grid" aria-live="polite"></div>
+            <div id="stats-grid" class="stats-grid"></div>
+            <section class="stack" aria-labelledby="recent-title">
+              <div class="section-heading">
+                <div>
+                  <h2 id="recent-title">Reservas por confirmar</h2>
+                  <p id="dashboard-reservation-summary" class="small muted"></p>
+                </div>
+                <a href="#reservas?estado=pendiente" class="btn btn--text">Ver pendientes ↗</a>
+              </div>
+              <div id="recent-reservations"></div>
+            </section>
             <section class="stack" aria-labelledby="dashboard-trips-title">
               <div class="section-heading">
                 <h2 id="dashboard-trips-title">Próximas salidas</h2>
-                <a href="#viajes" class="btn btn--text">Ver todos los viajes ↗</a>
+                <a href="#viajes?period=future" class="btn btn--text">Ver próximas salidas ↗</a>
               </div>
               <div id="dashboard-trips"></div>
             </section>
@@ -124,26 +114,8 @@ protegerPaginaAdmin();
                 </div>
                 <a href="#reportes" class="btn btn--text">Consultar reportes ↗</a>
               </div>
-              <div id="dashboard-operation" class="stats-grid stats-grid--operations"></div>
+              <div id="dashboard-operation" class="stats-grid"></div>
             </section>
-            <section class="stack" aria-labelledby="recent-title">
-              <div class="section-heading">
-                <div>
-                  <h2 id="recent-title">Últimas reservas</h2>
-                  <p class="small muted">
-                    Las 5 solicitudes más recientes de tus pasajeros.
-                  </p>
-                </div>
-                <a id="dashboard-pending" href="#reservas" class="btn btn--text">Revisar pendientes ↗</a>
-              </div>
-              <div id="recent-reservations"></div>
-            </section>
-            <div class="admin-footnote">
-              <span aria-hidden="true">ⓘ</span>
-              <p>
-                El panel actualiza la información cada 5 segundos mientras está abierto.
-              </p>
-            </div>
           </section>
           <section
             id="viajes-view"
@@ -153,10 +125,9 @@ protegerPaginaAdmin();
           >
             <div class="section-heading">
               <div>
-                <span class="eyebrow muted">Conectamos el Perú</span>
-                <h1 id="trips-title" tabindex="-1">Viajes programados</h1>
+                <h1 id="trips-title" tabindex="-1">Viajes</h1>
                 <p class="muted small">
-                  Programa salidas, actualiza sus datos y consulta la ocupación de cada bus.
+                  Consulta las salidas, su estado y la ocupación de cada bus.
                 </p>
               </div>
               <button id="new-trip" type="button" class="btn btn--primary" data-solo-admin hidden>+ Nuevo viaje</button>
@@ -182,10 +153,11 @@ protegerPaginaAdmin();
                 ><input type="date" id="trip-date" name="fecha" />
               </div>
               <div class="field">
-                <label for="trip-period">Mostrar</label
+                <label for="trip-period">Período</label
                 ><select id="trip-period" name="period">
-                  <option value="all">Todos los viajes</option>
-                  <option value="future">Próximas salidas disponibles</option>
+                  <option value="future">Próximas salidas</option>
+                  <option value="cupos">Próximas con cupo</option>
+                  <option value="all">Todas las fechas</option>
                 </select>
               </div>
               <div class="field"><label for="trip-status">Estado</label><select id="trip-status" name="estado">
@@ -207,12 +179,9 @@ protegerPaginaAdmin();
           >
             <div class="section-heading">
               <div>
-                <span class="eyebrow muted">Acompaña cada viaje</span>
-                <h1 id="reservations-title" tabindex="-1">
-                  Gestión de reservas
-                </h1>
+                <h1 id="reservations-title" tabindex="-1">Reservas</h1>
                 <p class="muted small">
-                  Consulta, confirma o cancela las reservas de tus pasajeros.
+                  Revisa solicitudes, confirma reservas y consulta el estado del pago.
                 </p>
               </div>
               <button id="new-reservation" type="button" class="btn btn--primary">+ Nueva reserva</button>
@@ -240,6 +209,14 @@ protegerPaginaAdmin();
                   <option value="pendiente">Pendiente</option>
                   <option value="confirmada">Confirmada</option>
                   <option value="anulada">Anulada</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="reservation-payment">Pago</label>
+                <select id="reservation-payment" name="pago">
+                  <option value="">Todos</option>
+                  <option value="pendiente">Por cobrar</option>
+                  <option value="registrado">Registrado</option>
                 </select>
               </div>
               <button class="btn btn--secondary" type="reset">

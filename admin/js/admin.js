@@ -30,6 +30,13 @@ let pendingAction = null;
 let applying = false;
 const detailDialog = $("#detail-dialog");
 const actionDialog = $("#action-dialog");
+const menu = $('#admin-menu');
+const puedeCobrar = reserva => reserva.estado === 'confirmada' && !reserva.pagada && reserva.precio > 0;
+
+function setMenu(open) {
+  menu.setAttribute('aria-expanded', String(open));
+  menu.textContent = open ? 'Cerrar menú' : 'Menú';
+}
 
 function safely(action) {
   return async (...args) => {
@@ -42,7 +49,7 @@ function safely(action) {
 }
 async function route() {
   const views = {
-    dashboard: ['dashboard', 'dashboard', 'Dashboard'],
+    dashboard: ['dashboard', 'dashboard', 'Inicio'],
     viajes: ['viajes', 'trips', 'Viajes'],
     reservas: ['reservas', 'reservations', 'Reservas'],
     clientes: ['catalogo', 'catalogo', 'Clientes'],
@@ -52,9 +59,24 @@ async function route() {
       reportes: ['reportes', 'reportes', 'Reportes'],
     } : {}),
   };
-  const hash = location.hash.slice(1);
+  const [hash, query] = location.hash.slice(1).split('?');
   const selected = Object.hasOwn(views, hash) ? hash : 'dashboard';
   const [view, title, label] = views[selected];
+  const params = new URLSearchParams(query);
+  if (view === 'reservas') {
+    $('#reservation-filters').reset();
+    const estado = params.get('estado');
+    const pago = params.get('pago');
+    if (['pendiente', 'confirmada', 'anulada'].includes(estado)) $('#reservation-status').value = estado;
+    if (['pendiente', 'registrado'].includes(pago)) $('#reservation-payment').value = pago;
+    renderReservations();
+  }
+  if (view === 'viajes') {
+    $('#trip-filters').reset();
+    const periodo = params.get('period');
+    if (['all', 'cupos'].includes(periodo)) $('#trip-period').value = periodo;
+    renderTrips();
+  }
   for (const name of ['dashboard', 'viajes', 'reservas', 'catalogo', 'reportes'])
     $(`#${name}-view`).hidden = name !== view;
   document.querySelectorAll("[data-view]").forEach((link) => {
@@ -63,6 +85,8 @@ async function route() {
     else link.removeAttribute("aria-current");
   });
   $("#breadcrumb-current").textContent = label;
+  $('#breadcrumb-group').textContent = $(`[data-view="${selected}"]`).closest('nav').getAttribute('aria-label');
+  setMenu(false);
   const carga = view === 'catalogo' ? mostrarCatalogo(selected) : null;
   $(`#${title}-title`).focus();
   window.scrollTo({ top: 0, behavior: "instant" });
@@ -95,34 +119,24 @@ function table(headers, rows, caption) {
 function cell(content, className) {
   return el("td", { className }, content);
 }
-function reservationActions(reservation, includeDetail = true) {
+function reservationActions(reservation, inDetail = false) {
   const buttons = [];
-  if (includeDetail)
-    buttons.push(
-      el(
-        "button",
-        {
-          type: "button",
-          className: "btn btn--text",
-          "aria-label": `Ver reserva ${reservation.codigo}`,
-          onclick: safely(() => openReservation(reservation.id)),
-        },
-        "Ver detalle",
-      ),
-    );
+  const clasePrincipal = inDetail ? 'btn btn--primary' : 'btn btn--secondary';
   if (reservation.estado === "pendiente")
     buttons.push(
       el(
         "button",
         {
           type: "button",
-          className: "btn btn--secondary",
+          className: clasePrincipal,
           onclick: safely(() => askAction(reservation.id, "confirmada")),
         },
         "Confirmar",
       ),
     );
-  if (reservation.estado !== "anulada" && (!reservation.pagada || esAdministrador()))
+  if (esAdministrador() && puedeCobrar(reservation))
+    buttons.push(el('button', { type: 'button', className: clasePrincipal, onclick: () => abrirPago(reservation) }, 'Registrar pago'));
+  if (inDetail && reservation.estado !== "anulada" && (!reservation.pagada || esAdministrador()))
     buttons.push(
       el(
         "button",
@@ -134,29 +148,25 @@ function reservationActions(reservation, includeDetail = true) {
         "Anular",
       ),
     );
-  if (esAdministrador() && reservation.estado === 'confirmada' && !reservation.pagada && reservation.precio > 0)
-    buttons.push(el('button', { type: 'button', className: 'btn btn--secondary', onclick: () => abrirPago(reservation) }, 'Registrar pago'));
+  if (!inDetail) buttons.push(el('button', {
+    type: 'button', className: 'btn btn--text',
+    'aria-label': `Ver detalle de la reserva ${reservation.codigo}`,
+    onclick: safely(() => openReservation(reservation.id)),
+  }, 'Ver detalle'));
   return el("div", { className: "actions" }, buttons);
 }
-function renderReservationTable(reservations, recent = false) {
+function renderReservationTable(reservations, queue = false) {
   if (!reservations.length)
     return emptyState(
-      recent
-        ? "Tu próxima reserva empieza en la web del cliente"
-        : "No hay reservas para mostrar",
-      recent
-        ? "Crea una reserva de prueba y aparecerá aquí automáticamente."
-        : "Prueba otros filtros o realiza una reserva desde la web pública.",
+      queue ? "Estás al día con las confirmaciones" : "No hay reservas para mostrar",
+      queue ? "Las nuevas solicitudes aparecerán aquí." : "Cambia los filtros o usa Nueva reserva para crear una solicitud.",
     );
-  const headers = recent
-    ? ["Código", "Pasajero", "Ruta", "Salida", "Estado", "Acciones"]
+  const headers = queue
+    ? ["Reserva", "Ruta y salida", "Solicitada", "Acciones"]
     : [
-        "Código",
-        "Pasajero / Documento",
-        "Ruta",
-        "Salida",
-        "Asiento",
-        "Precio",
+        "Reserva",
+        "Ruta y salida",
+        "Asiento y precio",
         "Estado",
         "Pago",
         "Acciones",
@@ -166,49 +176,35 @@ function renderReservationTable(reservations, recent = false) {
     reservations.map((reservation) => {
       const trip = getTrip(reservation.viajeId);
       const passenger = el("div", { className: "table-passenger" }, [
-        el("strong", {
-          text: `${reservation.pasajero.nombres} ${reservation.pasajero.apellidos}`,
-        }),
-        ...(!recent
-          ? [
-              el("span", {
-                text: `${reservation.pasajero.tipoDocumento} ${reservation.pasajero.numeroDocumento}`,
-              }),
-            ]
-          : []),
+        el("strong", { text: `${reservation.pasajero.nombres} ${reservation.pasajero.apellidos}` }),
+        el("span", { text: reservation.codigo || reservation.id }),
+      ]);
+      const salida = el('div', { className: 'table-passenger' }, [
+        `${trip.origen} → ${trip.destino}`, el('span', { text: `${formatDate(trip.fecha)} · ${trip.horaSalida}` }),
       ]);
       return el("tr", {}, [
-        cell(reservation.codigo, "code"),
         cell(passenger),
-        cell(`${trip.origen} → ${trip.destino}`),
-        cell(
-          el("div", { className: "table-passenger" }, [
-            formatDate(trip.fecha),
-            el("span", { text: trip.horaSalida }),
-          ]),
-        ),
-        ...(!recent
-          ? [
-              cell(String(reservation.asiento).padStart(2, "0")),
-              cell(money(reservation.precio)),
-            ]
-          : []),
-        cell(badge(reservation.estado)),
-        ...(!recent ? [cell(reservation.pagada ? 'Registrado' : 'Sin pago')] : []),
+        cell(salida),
+        ...(queue ? [cell(`${formatDate(reservation.fechaReserva.slice(0, 10))} · ${reservation.fechaReserva.slice(11, 16)}`)] : [
+          cell(el('div', { className: 'table-passenger' }, [
+            reservation.asiento ? `Asiento ${reservation.asiento}` : 'Sin asiento', el('span', { text: money(reservation.precio) }),
+          ])),
+          cell(badge(reservation.estado)),
+          cell(reservation.pagada ? 'Registrado' : puedeCobrar(reservation) ? 'Por cobrar' : 'Sin pago'),
+        ]),
         cell(reservationActions(reservation)),
       ]);
     }),
-    recent ? "Últimas cinco reservas" : "Reservas y acciones administrativas",
+    queue ? "Reservas pendientes por orden de solicitud" : "Reservas y acciones administrativas",
   );
 }
 function renderDashboard() {
   const stats = getStatistics();
+  const reservations = getReservations();
   const definitions = [
-    ["Total de reservas", stats.total, "Todas las solicitudes", "▧", true],
-    ["Pendientes", stats.pendiente, "Por revisar", "◷"],
-    ["Confirmadas", stats.confirmada, "Listas para viajar", "✓"],
-    ["Anuladas", stats.anulada, "Asientos liberados", "⊘"],
-    ["Viajes disponibles", stats.viajes, "Futuros y con asientos", "↗"],
+    ["Por confirmar", stats.pendiente, "Reservas pendientes", "◷", '#reservas?estado=pendiente'],
+    ...(esAdministrador() ? [['Por cobrar', reservations.filter(puedeCobrar).length, 'Reservas confirmadas pendientes de pago', '↗', '#reservas?pago=pendiente']] : []),
+    ["Salidas con cupo", stats.viajes, "Próximos viajes disponibles", "▤", '#viajes?period=cupos'],
   ];
   $("#stats-grid").replaceChildren(
     ...definitions.map(statCard),
@@ -236,16 +232,18 @@ function renderDashboard() {
       ['Tiempo medio de confirmación', tiempo, `${atencion.cantidad} ${atencion.cantidad === 1 ? 'confirmación con hora registrada' : 'confirmaciones con hora registrada'}`, '◷'],
     ].map(statCard));
   }
-  const reservations = getReservations().sort((a, b) =>
-    b.fechaReserva.localeCompare(a.fechaReserva),
-  );
   $("#sidebar-count").textContent = String(stats.pendiente);
+  $("#sidebar-count").hidden = stats.pendiente === 0;
+  $("#sidebar-count").setAttribute('aria-label', `${stats.pendiente} pendientes`);
+  $('#dashboard-reservation-summary').textContent =
+    `${stats.total} en total · ${stats.confirmada} confirmadas · ${stats.anulada} anuladas`;
   $("#recent-reservations").replaceChildren(
-    renderReservationTable(reservations.slice(0, 5), true),
+    renderReservationTable(reservations.filter(reserva => reserva.estado === 'pendiente')
+      .sort((a, b) => a.fechaReserva.localeCompare(b.fechaReserva)).slice(0, 5), true),
   );
 }
-function statCard([label, value, note, icon, primary]) {
-  return el("article", { className: `stat-card${primary ? " stat-card--primary" : ""}` }, [
+function statCard([label, value, note, icon, href]) {
+  return el(href ? 'a' : 'article', { className: `stat-card${href ? ' stat-card--link' : ''}`, href }, [
     el("div", { className: "stat-card__label" }, [
       label, el("span", { className: "stat-card__icon", "aria-hidden": "true", text: icon }),
     ]),
@@ -256,19 +254,27 @@ function statCard([label, value, note, icon, primary]) {
 function renderTrips() {
   const values = Object.fromEntries(new FormData($("#trip-filters")));
   const query = values.query.trim().toLocaleLowerCase("es-PE");
+  const ahora = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 16);
+  const salida = viaje => `${viaje.fecha}T${viaje.horaSalida}`;
   const trips = getTripOverview()
     .filter(
       (trip) =>
         (!values.fecha || trip.fecha === values.fecha) &&
-        (values.period === "all" || isUpcoming(trip)) &&
+        (values.period === "all" || salida(trip) >= ahora) &&
+        (values.period !== "cupos" || (isUpcoming(trip) && trip.disponibles > 0)) &&
         (!values.estado || trip.estado === values.estado) &&
         `${trip.codigo || trip.id} ${trip.origen} ${trip.destino}`
           .toLocaleLowerCase("es-PE")
           .includes(query),
     )
-    .sort((a, b) =>
-      `${a.fecha}${a.horaSalida}`.localeCompare(`${b.fecha}${b.horaSalida}`),
-    );
+    .sort((a, b) => {
+      const salidaA = salida(a);
+      const salidaB = salida(b);
+      const aPasado = salidaA < ahora;
+      const bPasado = salidaB < ahora;
+      if (aPasado !== bPasado) return Number(aPasado) - Number(bPasado);
+      return aPasado ? salidaB.localeCompare(salidaA) : salidaA.localeCompare(salidaB);
+    });
   $("#trip-count").textContent =
     `${trips.length} ${trips.length === 1 ? "viaje encontrado" : "viajes encontrados"}`;
   if (!trips.length) {
@@ -282,56 +288,33 @@ function renderTrips() {
   }
   $("#trips-table").replaceChildren(
     table(
-      [
-        "Código",
-        "Origen",
-        "Destino",
-        "Fecha",
-        "Hora",
-        "Precio",
-        "Estado",
-        "Capacidad",
-        "Reservados",
-        "Disponibles",
-        "Acciones",
-      ],
+      ["Ruta", "Salida", "Estado", "Ocupación", "Precio", "Acciones"],
       trips.map((trip) => {
         const occupied = trip.reservados;
         return el("tr", {}, [
-          cell(trip.codigo || trip.id, "code"),
-          cell(trip.origen),
-          cell(trip.destino),
-          cell(formatDate(trip.fecha)),
-          cell(trip.horaSalida),
-          cell(money(trip.precio)),
+          cell(el('div', { className: 'table-passenger' }, [
+            el('strong', { text: `${trip.origen} → ${trip.destino}` }),
+            el('span', { text: trip.codigo || trip.id }),
+          ])),
+          cell(`${formatDate(trip.fecha)} · ${trip.horaSalida}`),
           cell(trip.estado === 'En ejecucion' ? 'En ejecución' : trip.estado),
-          cell(trip.capacidad),
-          cell(
-            el("div", { className: "occupation" }, [
+          cell(el('div', { className: 'table-passenger' }, [
+            el('div', { className: 'occupation' }, [
               el("progress", {
                 max: trip.capacidad,
                 value: occupied,
                 "aria-label": `${occupied} de ${trip.capacidad} asientos ocupados`,
               }),
-              `${occupied}`,
+              `${occupied} / ${trip.capacidad}`,
             ]),
-          ),
-          cell(trip.capacidad - occupied),
-          cell(
-            el('div', { className: 'actions' }, [el(
-              "button",
-              {
-                type: "button",
-                className: "btn btn--text",
-                "aria-label": `Ver ocupación del viaje ${trip.codigo || trip.id}`,
-                onclick: safely(() => openTrip(trip.id)),
-              },
-              "Ver ocupación ↗",
-            ), esAdministrador() ? el('button', { type: 'button', className: 'btn btn--secondary',
-              disabled: !puedeEditarViaje(trip), title: puedeEditarViaje(trip) ? 'Editar datos del viaje' : 'Solo se editan viajes programados que no han salido',
-              'aria-label': `Editar viaje ${trip.codigo || trip.id}`, onclick: safely(() => abrirFormularioViaje(trip.id)) }, 'Editar') : null,
-            accionEstadoViaje(trip)]),
-          ),
+            el('span', { text: trip.estado === 'Cancelado' ? 'Salida cancelada' : `${trip.disponibles} libres` }),
+          ])),
+          cell(money(trip.precio)),
+          cell(el('button', {
+            type: 'button', className: 'btn btn--secondary',
+            'aria-label': `Ver detalle del viaje ${trip.codigo || trip.id}`,
+            onclick: safely(() => openTrip(trip.id)),
+          }, 'Ver detalle')),
         ]);
       }),
       "Gestión de viajes y disponibilidad de asientos",
@@ -346,12 +329,15 @@ function renderReservations() {
       const trip = getTrip(reservation.viajeId);
       return (
         (!values.estado || reservation.estado === values.estado) &&
+        (values.pago !== 'pendiente' || puedeCobrar(reservation)) &&
+        (values.pago !== 'registrado' || reservation.pagada) &&
         `${reservation.codigo} ${reservation.pasajero.nombres} ${reservation.pasajero.apellidos} ${reservation.pasajero.numeroDocumento} ${trip.origen} ${trip.destino}`
           .toLocaleLowerCase("es-PE")
           .includes(query)
       );
     })
-    .sort((a, b) => b.fechaReserva.localeCompare(a.fechaReserva));
+    .sort((a, b) => values.estado === 'pendiente'
+      ? a.fechaReserva.localeCompare(b.fechaReserva) : b.fechaReserva.localeCompare(a.fechaReserva));
   $("#reservation-count").textContent =
     `${reservations.length} ${reservations.length === 1 ? "reserva encontrada" : "reservas encontradas"}`;
   $("#reservations-table").replaceChildren(
@@ -431,8 +417,13 @@ function renderTripDetail(id) {
       ]),
     ]),
   );
-  const accion = accionEstadoViaje(trip);
-  $("#detail-actions").replaceChildren(...(accion ? [accion] : []));
+  const acciones = [];
+  if (esAdministrador() && puedeEditarViaje(trip)) acciones.push(el('button', {
+    type: 'button', className: 'btn btn--secondary', onclick: safely(() => abrirFormularioViaje(trip.id)),
+  }, 'Editar viaje'));
+  const estado = accionEstadoViaje(trip);
+  if (estado) acciones.push(estado);
+  $("#detail-actions").replaceChildren(...acciones);
 }
 function accionEstadoViaje(trip) {
   if (!esAdministrador() || !['Programado', 'En ejecucion'].includes(trip.estado)) return null;
@@ -480,7 +471,7 @@ function renderReservationDetail(id) {
       ],
     ]),
   );
-  $("#detail-actions").replaceChildren(reservationActions(reservation, false));
+  $("#detail-actions").replaceChildren(reservationActions(reservation, true));
 }
 function openTrip(id) {
   detail = { type: "trip", id };
@@ -598,14 +589,26 @@ try {
   safely(route)();
   window.addEventListener("hashchange", safely(route));
   subscribe(safely(refresh), error => setMessage($('#admin-notice'), error.message));
-  $("#dashboard-pending").addEventListener(
-    "click",
-    safely(() => {
-      $("#reservation-query").value = "";
-      $("#reservation-status").value = "pendiente";
-      renderReservations();
-    }),
-  );
+  menu.addEventListener('click', () => setMenu(menu.getAttribute('aria-expanded') !== 'true'));
+  $('.admin-sidebar').addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+      setMenu(false);
+      menu.focus();
+    }
+  });
+  $('#admin-sidebar-content').addEventListener('click', event => {
+    if (event.target.closest('[data-view]')?.hash === location.hash) {
+      setMenu(false);
+      $('.admin-main > section:not([hidden]) h1').focus();
+    }
+  });
+  $('.skip-link').addEventListener('click', event => {
+    event.preventDefault();
+    $('#admin-main').focus();
+  });
+  $('#trip-date').addEventListener('input', event => {
+    if (event.target.value) $('#trip-period').value = 'all';
+  });
   for (const [id, render] of [
     ["trip-filters", renderTrips],
     ["reservation-filters", renderReservations],

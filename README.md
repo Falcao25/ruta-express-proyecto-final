@@ -181,7 +181,7 @@ Para evitar dos reservas activas del mismo asiento, la creación usa una **trans
 
 ## Gestión de viajes
 
-En **Administrador → Viajes** encontrarás **Nuevo viaje**, **Editar** y **Cambiar estado**.
+En **Administrador → Viajes** encontrarás **Nuevo viaje**. Abre **Ver detalle** para consultar la ocupación y acceder a **Editar viaje** o **Cambiar estado** cuando el viaje lo permita.
 
 El formulario permite seleccionar una ruta activa, un vehículo operativo, horarios de salida y llegada, servicio y precio por asiento. El retorno y el itinerario se pueden detallar cuando corresponda. El bus queda asignado hasta el retorno, si se registra. Cada viaje conserva su capacidad programada.
 
@@ -212,9 +212,9 @@ Las rutas activas alimentan el buscador. Antes de dar de baja una ruta o retirar
 | Cliente | Consultar o imprimir | En **Mis reservas**, escribe el código y el documento. Abre el boleto para imprimirlo y revisa el estado de la reserva y del pago. |
 | Asesor | Registrar y confirmar reservas | Busca o crea la ficha en **Clientes**. En **Reservas → Nueva reserva**, elige ficha, salida y asiento. Usa **Confirmar** después de revisar la solicitud. |
 | Administrador | Programar una salida | Registra el trayecto en **Rutas** y el bus en **Vehículos**. En **Viajes → Nuevo viaje**, asigna ambos y completa los horarios, servicio y tarifa. Si corresponde, registra retorno e itinerario. |
-| Administrador | Cambiar el estado de un viaje | Abre **Viajes → Cambiar estado**. Si cancelas la salida, revisa en **Reportes → Pagos** cuáles de sus reservas tenían cobros registrados. |
+| Administrador | Cambiar el estado de un viaje | Abre **Viajes → Ver detalle → Cambiar estado**. Si cancelas la salida, revisa en **Reportes → Pagos** cuáles de sus reservas tenían cobros registrados. |
 | Administrador | Registrar un cobro | Busca una reserva confirmada, pulsa **Registrar pago**, elige método y fecha y guarda el registro por el importe de la reserva. |
-| Administrador | Consultar indicadores | En el **Dashboard**, revisa las próximas cinco salidas, asientos disponibles, estado de flota, cobros del mes y tiempo medio de confirmación. En **Reportes**, selecciona el tipo y el período. |
+| Administrador | Consultar indicadores | En **Inicio**, atiende las reservas pendientes y revisa las salidas, los asientos disponibles, la flota, los cobros del mes y el tiempo medio de confirmación. En **Reportes**, selecciona el tipo y el período. |
 
 ### Seguimiento mensual
 

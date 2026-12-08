@@ -245,13 +245,14 @@ export function prepararOperaciones(tabla) {
   generarTabla = tabla;
   $('#catalogo-search').addEventListener('input', renderCatalogo);
   $('#catalogo-new').addEventListener('click', () => editarRegistro(tipoCatalogo));
-  $('#new-reservation').addEventListener('click', async event => {
-    const boton = event.currentTarget;
-    boton.disabled = true;
-    try { await abrirReserva(); }
-    catch (error) { setMessage(notice, error.message); }
-    finally { boton.disabled = false; }
-  });
+  for (const boton of [$('#new-reservation'), $('#dashboard-new-reservation')]) {
+    boton.addEventListener('click', async () => {
+      boton.disabled = true;
+      try { await abrirReserva(); }
+      catch (error) { setMessage(notice, error.message); }
+      finally { boton.disabled = false; }
+    });
+  }
   $('#reportes-desde').value = `${fechaPeru().slice(0, 7)}-01`;
   $('#reportes-hasta').value = fechaPeru().slice(0, 10);
   $('#reportes-form').addEventListener('submit', generarReporte);
